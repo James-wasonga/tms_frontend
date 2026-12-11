@@ -7,7 +7,7 @@ import '../content.css';
 
 const guides = [
   {
-    tag: 'Payments', read: '3 min', icon: FiSmartphone, color: 'linear-gradient(135deg,#059669,#10b981)',
+    tag: 'Payments', read: '3 min', icon: FiSmartphone, image: 'mpesa', alt: 'Woman smiling while checking her phone', credit: ['JEaLiFe Pictures', 'jealife_pictures'],
     title: 'How paying with M-Pesa works',
     excerpt: 'What happens after you tap “Send payment request” — and what to do if the prompt doesn’t show up.',
     body: (
@@ -26,7 +26,7 @@ const guides = [
     ),
   },
   {
-    tag: 'Booking', read: '2 min', icon: FiGrid, color: 'linear-gradient(135deg,#0f172a,#334155)',
+    tag: 'Booking', read: '2 min', icon: FiGrid, image: 'seat', alt: 'Passengers seated inside a coach, looking out of the windows', credit: ['Speedy Sandy', 'fiftymm'],
     title: 'Choosing the best seat',
     excerpt: 'Window or aisle, front or back? A few tips for picking the seat that suits your trip.',
     body: (
@@ -42,7 +42,7 @@ const guides = [
     ),
   },
   {
-    tag: 'Travel tips', read: '4 min', icon: FiBriefcase, color: 'linear-gradient(135deg,#d97706,#f59e0b)',
+    tag: 'Travel tips', read: '4 min', icon: FiBriefcase, image: 'packing', alt: 'Person packing a suitcase for a trip', credit: ['Surface', 'surface'],
     title: 'What to pack for a long-distance bus trip',
     excerpt: 'A short checklist so you arrive rested, charged and ready to go.',
     body: (
@@ -59,7 +59,7 @@ const guides = [
     ),
   },
   {
-    tag: 'Help', read: '2 min', icon: FiRefreshCcw, color: 'linear-gradient(135deg,#e11d48,#f43f5e)',
+    tag: 'Help', read: '2 min', icon: FiRefreshCcw, image: 'cancel', alt: 'Calendar open on a phone screen', credit: ['Behnam Norouzi', 'behy_studio'],
     title: 'Changing or cancelling a booking',
     excerpt: 'Plans change. Here’s how to request a cancellation and what to expect.',
     body: (
@@ -70,7 +70,7 @@ const guides = [
     ),
   },
   {
-    tag: 'Booking', read: '2 min', icon: FiMap, color: 'linear-gradient(135deg,#2563eb,#3b82f6)',
+    tag: 'Booking', read: '2 min', icon: FiMap, image: 'boarding', alt: 'Traveller walking towards a bus in Nairobi', credit: ['Kyle Kioko', 'kylekioko'],
     title: 'Boarding with your e-ticket',
     excerpt: 'No printing needed. Here’s what happens at the boarding point.',
     body: (
@@ -81,7 +81,7 @@ const guides = [
     ),
   },
   {
-    tag: 'Safety', read: '3 min', icon: FiShield, color: 'linear-gradient(135deg,#7c3aed,#8b5cf6)',
+    tag: 'Safety', read: '3 min', icon: FiShield, image: 'safety', alt: 'Hand holding a smartphone showing a lock screen', credit: ['Tech Daily', 'techdailyca'],
     title: 'Staying safe when booking online',
     excerpt: 'How to spot scams and keep your M-Pesa and account secure.',
     body: (
@@ -97,6 +97,9 @@ const guides = [
     ),
   },
 ];
+
+const coverSrc = (g) => `${process.env.PUBLIC_URL}/images/blog/${g.image}.jpg`;
+const unsplash = (path) => `https://unsplash.com${path}?utm_source=movelink&utm_medium=referral`;
 
 const tags = ['All', ...Array.from(new Set(guides.map((g) => g.tag)))];
 
@@ -143,7 +146,10 @@ const Blogs = () => {
               const Icon = g.icon;
               return (
                 <button className="guide" key={g.title} onClick={() => setActive(g)}>
-                  <div className="guide-cover" style={{ background: g.color }}><Icon /></div>
+                  <div className="guide-cover">
+                    <img src={coverSrc(g)} alt={g.alt} loading="lazy" decoding="async" width="1200" height="675" />
+                    <span className="guide-icon" aria-hidden="true"><Icon /></span>
+                  </div>
                   <div className="guide-body">
                     <div className="guide-meta"><span className="badge">{g.tag}</span><span><FiClock size={12} /> {g.read} read</span></div>
                     <h3>{g.title}</h3>
@@ -160,14 +166,18 @@ const Blogs = () => {
       {active && (
         <div className="modal-overlay" onClick={() => setActive(null)}>
           <article className="modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-cover" style={{ background: active.color }}>
-              <active.icon />
+            <div className="modal-cover">
+              <img src={coverSrc(active)} alt={active.alt} width="1200" height="675" />
               <button className="modal-close" onClick={() => setActive(null)} aria-label="Close guide" autoFocus><FiX size={18} /></button>
             </div>
             <div className="modal-body prose">
               <div className="guide-meta" style={{ marginBottom: 10 }}><span className="badge">{active.tag}</span><span><FiClock size={12} /> {active.read} read</span></div>
               <h2 id="guide-title">{active.title}</h2>
               {active.body}
+              <p className="photo-credit">
+                Photo by <a href={unsplash(`/@${active.credit[1]}`)} target="_blank" rel="noopener noreferrer">{active.credit[0]}</a> on{' '}
+                <a href={unsplash('/')} target="_blank" rel="noopener noreferrer">Unsplash</a>
+              </p>
             </div>
           </article>
         </div>
