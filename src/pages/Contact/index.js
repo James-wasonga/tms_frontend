@@ -1,154 +1,87 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { HeaderFooterContext } from '../../contexts';
-import { FiMail, FiPhone, FiMapPin, FiSend, FiCheckCircle, FiClock, FiFacebook, FiTwitter, FiInstagram } from 'react-icons/fi';
-import { FaWhatsapp } from 'react-icons/fa';
-import './contact.css';
+import React, { useState } from 'react';
+import { FiAlertCircle, FiMail, FiMessageCircle, FiPhone, FiSend } from 'react-icons/fi';
+import { PageHero } from '../../components/ui';
+import { SITE } from '../../config/site';
+import usePageTitle from '../../hooks/usePageTitle';
+import '../content.css';
+
+const TOPICS = ['Booking issue', 'Payment problem', 'Refund or cancellation', 'Operator partnership', 'Feedback', 'Other'];
 
 const Contact = () => {
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
-  const [form, setForm] = useState({ firstName: '', lastName: '', email: '', phone: '', subject: '', message: '' });
-  const [status, setStatus] = useState({ loading: false, success: false, error: '' });
+  usePageTitle('Contact us');
+  const [form, setForm] = useState({ name: '', email: '', phone: '', topic: TOPICS[0], ticket: '', message: '' });
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  useEffect(() => { setHeaderFooter(true); window.scrollTo(0, 0); }, []);
-
-  const handleSend = () => {
-    if (!form.firstName || !form.email || !form.message) {
-      setStatus({ loading: false, success: false, error: 'Please fill in your name, email and message.' });
-      return;
-    }
-    setStatus({ loading: true, success: false, error: '' });
-    // Simulate send
-    setTimeout(() => setStatus({ loading: false, success: true, error: '' }), 1500);
+  // There is no messaging endpoint yet, so the form opens the user's email app
+  // with everything pre-filled instead of pretending to send.
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return setError('Please tell us your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return setError('Please enter a valid email so we can reply.');
+    if (form.message.trim().length < 10) return setError('Please add a few more details to your message.');
+    setError('');
+    const body = [
+      form.message.trim(), '', '—',
+      `Name: ${form.name.trim()}`, `Email: ${form.email.trim()}`,
+      form.phone && `Phone: ${form.phone.trim()}`, form.ticket && `Ticket: ${form.ticket.trim()}`,
+    ].filter(Boolean).join('\n');
+    window.location.href = `${SITE.emailHref}?subject=${encodeURIComponent(`[${form.topic}] ${form.name.trim()}`)}&body=${encodeURIComponent(body)}`;
+    return undefined;
   };
 
   return (
-    <div className="contact-page">
-      {/* Hero */}
-      <section className="contact-hero">
-        <span className="contact-label">Get in Touch</span>
-        <h1>We're Here to <span className="contact-accent">Help You</span></h1>
-        <p>Have a question, feedback or need assistance? Our friendly team is ready to help, around the clock.</p>
-      </section>
+    <div className="content-page">
+      <PageHero eyebrow="Contact" title={<>We’re here to <em>help.</em></>} subtitle="Questions about a booking, a payment or partnering with us? Reach out any way you like." />
 
-      {/* Cards */}
-      <div className="contact-cards">
-        <div className="contact-info-card">
-          <div className="ci-icon"><FiPhone size={22}/></div>
-          <h4>Phone & WhatsApp</h4>
-          <p>+254 710 733 045</p>
-          <a href="tel:+254710733045">Call now →</a>
+      <div className="container-x section" style={{ paddingTop: 48 }}>
+        <div className="contact-grid">
+          <a className="card contact-card" href={SITE.phoneHref}>
+            <span className="ci"><FiPhone size={20} /></span>
+            <h3>Call us</h3><p>Fastest for urgent booking issues.</p><strong>{SITE.phone}</strong>
+          </a>
+          <a className="card contact-card" href={SITE.whatsappHref} target="_blank" rel="noreferrer">
+            <span className="ci"><FiMessageCircle size={20} /></span>
+            <h3>WhatsApp</h3><p>Send us a message any time.</p><strong>Chat with support</strong>
+          </a>
+          <a className="card contact-card" href={SITE.emailHref}>
+            <span className="ci"><FiMail size={20} /></span>
+            <h3>Email</h3><p>We reply within one business day.</p><strong>{SITE.email}</strong>
+          </a>
         </div>
-        <div className="contact-info-card">
-          <div className="ci-icon"><FiMail size={22}/></div>
-          <h4>Email Support</h4>
-          <p>support@movelink.co.ke</p>
-          <a href="mailto:support@movelink.co.ke">Send email →</a>
-        </div>
-        <div className="contact-info-card">
-          <div className="ci-icon"><FiMapPin size={22}/></div>
-          <h4>Office Location</h4>
-          <p>Westlands, Nairobi, Kenya</p>
-          <a href="#map">View on map →</a>
-        </div>
-        <div className="contact-info-card">
-          <div className="ci-icon"><FiClock size={22}/></div>
-          <h4>Working Hours</h4>
-          <p>24/7 — Every day of the year</p>
-          <span style={{color:'#16a34a',fontSize:13,fontWeight:600}}>Always available</span>
+
+        <div className="contact-layout">
+          <form className="card contact-form" onSubmit={submit} noValidate>
+            <h2>Send us a message</h2>
+            <p>Fill this in and we’ll open your email app with everything ready to send.</p>
+            {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}
+            <div className="two-col">
+              <div className="field"><label htmlFor="c-name">Your name</label><input id="c-name" className="input" value={form.name} onChange={set('name')} autoComplete="name" /></div>
+              <div className="field"><label htmlFor="c-email">Email</label><input id="c-email" type="email" className="input" value={form.email} onChange={set('email')} autoComplete="email" /></div>
+              <div className="field"><label htmlFor="c-phone">Phone <span className="opt">(optional)</span></label><input id="c-phone" type="tel" className="input" value={form.phone} onChange={set('phone')} autoComplete="tel" /></div>
+              <div className="field"><label htmlFor="c-ticket">Ticket number <span className="opt">(optional)</span></label><input id="c-ticket" className="input" placeholder="ML-XXXXXXXX" value={form.ticket} onChange={set('ticket')} /></div>
+            </div>
+            <div className="field">
+              <label htmlFor="c-topic">Topic</label>
+              <select id="c-topic" className="select" value={form.topic} onChange={set('topic')}>{TOPICS.map((t) => <option key={t}>{t}</option>)}</select>
+            </div>
+            <div className="field"><label htmlFor="c-msg">Message</label><textarea id="c-msg" className="textarea" rows={5} value={form.message} onChange={set('message')} placeholder="How can we help?" /></div>
+            <button type="submit" className="btn btn-primary btn-lg"><FiSend size={16} /> Continue in email</button>
+          </form>
+
+          <aside className="card hours">
+            <h3>Support hours</h3>
+            <dl>
+              <div><dt>Monday – Friday</dt><dd>6:00 am – 10:00 pm</dd></div>
+              <div><dt>Saturday – Sunday</dt><dd>7:00 am – 9:00 pm</dd></div>
+              <div><dt>Public holidays</dt><dd>8:00 am – 6:00 pm</dd></div>
+            </dl>
+            <hr style={{ border: 0, borderTop: '1px solid var(--ink-100)', margin: '20px 0' }} />
+            <h3>Office</h3>
+            <p style={{ color: 'var(--ink-600)', margin: 0 }}>{SITE.address}</p>
+          </aside>
         </div>
       </div>
-
-      {/* Main */}
-      <section className="contact-main">
-        {/* Form */}
-        <div className="contact-form-wrap">
-          <h2>Send Us a Message</h2>
-          <p>Fill out the form and our team will get back to you within 24 hours.</p>
-
-          {status.success ? (
-            <div className="contact-success">
-              <FiCheckCircle size={48} color="#16a34a"/>
-              <h3>Message Sent!</h3>
-              <p>Thank you for reaching out. We'll get back to you within 24 hours.</p>
-              <button onClick={() => { setStatus({ loading: false, success: false, error: '' }); setForm({ firstName:'',lastName:'',email:'',phone:'',subject:'',message:'' }); }}>Send Another</button>
-            </div>
-          ) : (
-            <div className="contact-form">
-              {status.error && <div className="contact-error">{status.error}</div>}
-              <div className="form-row">
-                <div className="form-field">
-                  <label>First Name <span>*</span></label>
-                  <input type="text" placeholder="John" value={form.firstName} onChange={e=>setForm({...form,firstName:e.target.value})} />
-                </div>
-                <div className="form-field">
-                  <label>Last Name</label>
-                  <input type="text" placeholder="Doe" value={form.lastName} onChange={e=>setForm({...form,lastName:e.target.value})} />
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-field">
-                  <label>Email Address <span>*</span></label>
-                  <input type="email" placeholder="john@example.com" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} />
-                </div>
-                <div className="form-field">
-                  <label>Phone Number</label>
-                  <input type="tel" placeholder="+254 7XX XXX XXX" value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} />
-                </div>
-              </div>
-              <div className="form-field">
-                <label>Subject</label>
-                <select value={form.subject} onChange={e=>setForm({...form,subject:e.target.value})}>
-                  <option value="">Select a topic...</option>
-                  <option value="booking">Booking Issue</option>
-                  <option value="payment">Payment Problem</option>
-                  <option value="refund">Refund Request</option>
-                  <option value="feedback">General Feedback</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div className="form-field">
-                <label>Message <span>*</span></label>
-                <textarea rows={5} placeholder="Describe your issue or question in detail..." value={form.message} onChange={e=>setForm({...form,message:e.target.value})} />
-              </div>
-              <button className="contact-send-btn" onClick={handleSend} disabled={status.loading}>
-                {status.loading ? <span className="spinner" /> : <><FiSend /> Send Message</>}
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Sidebar */}
-        <div className="contact-sidebar">
-          <div className="contact-sidebar-box">
-            <h3>Quick Help</h3>
-            <div className="quick-links">
-              <a href="/faqs">📖 Browse our FAQs</a>
-              <a href="/profile">🎫 Check your bookings</a>
-              <a href="https://wa.me/254712345678" target="_blank" rel="noreferrer">
-                <FaWhatsapp color="#25d366"/> WhatsApp us
-              </a>
-            </div>
-          </div>
-
-          <div className="contact-sidebar-box">
-            <h3>Follow Us</h3>
-            <div className="social-links">
-              <a href="#" className="social-link fb"><FiFacebook size={18}/> Facebook</a>
-              <a href="#" className="social-link tw"><FiTwitter size={18}/> Twitter / X</a>
-              <a href="#" className="social-link ig"><FiInstagram size={18}/> Instagram</a>
-              <a href="https://wa.me/254712345678" className="social-link wa"><FaWhatsapp size={18}/> WhatsApp</a>
-            </div>
-          </div>
-
-          <div className="contact-sidebar-box contact-map-placeholder" id="map">
-            <div className="map-inner">
-              <FiMapPin size={32} color="#16a34a"/>
-              <p>Westlands Square, Nairobi</p>
-              <small>4th Floor, Block C</small>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 };

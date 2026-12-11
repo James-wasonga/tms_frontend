@@ -1,293 +1,279 @@
-import React, { useContext, useState, useRef } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { FiAlertCircle, FiAlertTriangle, FiPhone, FiRefreshCw, FiSmartphone } from 'react-icons/fi';
 import { CartContext, UserContext } from '../../../contexts';
+import { Spinner } from '../../../components/ui';
 import { DataURLS } from '../../../utils/DataURLS';
-import { FiPhone, FiClock, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
-import { FaBus } from 'react-icons/fa';
-import './index.css';
+import { request } from '../../../utils/api';
+import { formatKES } from '../../../utils/format';
+import { EMPTY_CART, storage } from '../../../utils/storage';
+import { SITE } from '../../../config/site';
+
+const POLL_MS = 3000;
+const MAX_POLLS = 25; // ~75 seconds
+
+// Normalises 07XX / 01XX / 2547XX / +2547XX into 2547XXXXXXXX.
+export const normalisePhone = (raw) => {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (/^254[17]\d{8}$/.test(d)) return d;
+  if (/^0[17]\d{8}$/.test(d)) return `254${d.slice(1)}`;
+  if (/^[17]\d{8}$/.test(d)) return `254${d}`;
+  return null;
+};
+
+const FAILURE_MESSAGES = {
+  1: 'Your M-Pesa balance is too low for this payment.',
+  1032: 'The payment request was cancelled on your phone.',
+  1037: 'We couldn’t reach your phone. Make sure it’s on and has network, then try again.',
+  2001: 'The M-Pesa PIN entered was incorrect.',
+};
 
 const MPesaPayment = () => {
-  const [cartContext] = useContext(CartContext);
+  const [cart, setCart] = useContext(CartContext);
   const [userData] = useContext(UserContext);
   const navigate = useNavigate();
+  const token = userData?.data?.token;
+
   const [phone, setPhone] = useState(userData?.data?.user?.phone || '');
-  const [step, setStep] = useState('form'); // form | waiting | success | error
-  const [errorMsg, setErrorMsg] = useState('');
-  const [countdown, setCountdown] = useState(60);
+  const [phoneError, setPhoneError] = useState('');
+  // form | sending | waiting | timeout | saving | failed | unsaved
+  const [step, setStep] = useState('form');
+  const [message, setMessage] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
   const pollRef = useRef(null);
-  const countdownRef = useRef(null);
+  const tickRef = useRef(null);
+  const checkoutIdRef = useRef(null);
+  const mounted = useRef(true);
 
-  const totalAmount = (cartContext.fare || 0) * (cartContext.seats?.length || 0);
+  const total = (Number(cart.fare) || 0) * (cart.seats?.length || 0);
 
-  const formatPhone = (raw) => {
-    const digits = raw.replace(/\D/g, '');
-    if (digits.startsWith('254') && digits.length === 12) return digits;
-    if (digits.startsWith('0') && digits.length === 10) return '254' + digits.slice(1);
-    if (digits.startsWith('7') && digits.length === 9) return '254' + digits;
-    return null;
+  const stopTimers = () => {
+    clearInterval(pollRef.current);
+    clearInterval(tickRef.current);
+    pollRef.current = null;
+    tickRef.current = null;
   };
 
-  const stopPolling = () => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    if (countdownRef.current) clearInterval(countdownRef.current);
-  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; stopTimers(); };
+  }, []);
 
-  const saveBooking = (paymentRef) => {
-    const bookingData = {
-      busSlug: cartContext.busSlug,
-      seats: cartContext.seats,
-      seatsInfo: cartContext.seatsInfo,
-      from: cartContext.pickupPoint,
-      to: cartContext.destination,
-      date: cartContext.date,
-      amount: totalAmount,
-      paymentType: 'M_PESA',
-      paymentRef,
-      phone,
-    };
-    fetch(DataURLS.createBooking, {
+  const saveBooking = useCallback(async () => {
+    setStep('saving');
+    const ref = checkoutIdRef.current;
+    const res = await request(DataURLS.createBooking, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userData?.data?.token}`,
+      token,
+      body: {
+        busSlug: cart.busSlug,
+        seats: cart.seats,
+        seatsInfo: cart.seatsInfo,
+        from: cart.pickupPoint,
+        to: cart.destination,
+        date: cart.date,
+        amount: total,
+        paymentType: 'M_PESA',
+        paymentRef: ref,
+        phone: normalisePhone(phone),
       },
-      body: JSON.stringify(bookingData),
-    })
-      .then(r => r.json())
-      .then(() => {
-        setStep('success');
-        setTimeout(() => navigate('/ticket-confirmation'), 2000);
-      })
-      .catch(() => {
-        setStep('success');
-        setTimeout(() => navigate('/ticket-confirmation'), 2000);
-      });
-  };
+    });
+    if (!mounted.current) return;
 
-  // ── Poll Safaricom for the REAL result of the STK push ──
-  const pollPaymentStatus = (checkoutRequestId) => {
-    let attempts = 0;
-    const maxAttempts = 20; // ~60 seconds at 3s intervals
-
-    pollRef.current = setInterval(() => {
-      attempts += 1;
-
-      fetch(`${DataURLS.mpesaStatus}/${checkoutRequestId}`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${userData?.data?.token}` },
-      })
-        .then(r => r.json())
-        .then(res => {
-          // ResultCode 0 = success, anything else (once present) = failed/cancelled
-          if (res.ResultCode === '0' || res.ResultCode === 0) {
-            stopPolling();
-            saveBooking(checkoutRequestId);
-          } else if (res.ResultCode !== undefined && res.ResultCode !== null) {
-            // Safaricom has a final result and it's NOT success
-            stopPolling();
-            setStep('error');
-            setErrorMsg(
-              res.ResultDesc === 'No response from user.'
-                ? 'You did not enter your M-Pesa PIN in time. Please try again.'
-                : (res.ResultDesc || 'Payment was not completed.')
-            );
-          }
-          // If ResultCode is missing entirely, Safaricom hasn't processed it yet — keep polling
-        })
-        .catch(() => {
-          // Query failed (e.g. still processing) — keep polling, don't fail immediately
-        });
-
-      if (attempts >= maxAttempts) {
-        stopPolling();
-        setStep('error');
-        setErrorMsg('Payment timed out. Please try again.');
-      }
-    }, 3000); // check every 3 seconds
-  };
-
-  const handlePay = () => {
-    const formatted = formatPhone(phone);
-    if (!formatted) {
-      setErrorMsg('Please enter a valid Safaricom M-Pesa number (e.g. 0712345678).');
+    if (!res.ok) {
+      setMessage(res.error);
+      setStep('unsaved');
       return;
     }
-    setErrorMsg('');
-    setStep('waiting');
 
-    let secs = 60;
-    setCountdown(60);
-    countdownRef.current = setInterval(() => {
-      secs -= 1;
-      setCountdown(secs);
-      if (secs <= 0) clearInterval(countdownRef.current);
-    }, 1000);
+    const saved = res.data?.data || res.data || {};
+    const booking = {
+      id: saved._id || saved.id || ref,
+      reference: ref,
+      createdAt: saved.createdAt || new Date().toISOString(),
+      pickupPoint: cart.pickupPoint,
+      destination: cart.destination,
+      date: cart.date,
+      bus: cart.bus,
+      departureTime: cart.departureTime,
+      fare: cart.fare,
+      total,
+      seatsInfo: cart.seatsInfo,
+      bookedBy: userData?.data?.user?.name || '',
+      paymentType: 'M-Pesa',
+      phone: normalisePhone(phone),
+    };
+    storage.setLastBooking(booking);
+    storage.clearCart();
+    setCart(EMPTY_CART);
+    navigate('/ticket-confirmation', { replace: true, state: { booking } });
+  }, [cart, phone, setCart, navigate, token, total, userData]);
 
-    fetch(DataURLS.mpesaSTK, {
+  const checkStatus = useCallback(async () => {
+    const res = await request(`${DataURLS.mpesaStatus}/${checkoutIdRef.current}`, { token, timeout: 15000 });
+    if (!mounted.current) return 'stopped';
+    const code = res.data?.ResultCode;
+    // While Safaricom is still processing, the query errors out without a ResultCode.
+    if (code === undefined || code === null) return 'pending';
+    if (String(code) === '0') return 'paid';
+    stopTimers();
+    setMessage(FAILURE_MESSAGES[Number(code)] || res.data?.ResultDesc || 'The payment was not completed.');
+    setStep('failed');
+    return 'failed';
+  }, [token]);
+
+  const startPolling = useCallback(() => {
+    stopTimers();
+    let polls = 0;
+    setSecondsLeft(Math.round((POLL_MS * MAX_POLLS) / 1000));
+    tickRef.current = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    pollRef.current = setInterval(async () => {
+      polls += 1;
+      const result = await checkStatus();
+      if (result === 'paid') { stopTimers(); saveBooking(); return; }
+      if (result !== 'pending') return;
+      if (polls >= MAX_POLLS) { stopTimers(); if (mounted.current) setStep('timeout'); }
+    }, POLL_MS);
+  }, [checkStatus, saveBooking]);
+
+  const pay = async (e) => {
+    e?.preventDefault();
+    if (step === 'sending' || step === 'waiting') return;
+    const formatted = normalisePhone(phone);
+    if (!formatted) { setPhoneError('Enter a valid Safaricom number, e.g. 0712 345 678.'); return; }
+    if (total <= 0) { setPhoneError('Your booking total is invalid. Please reselect your seats.'); return; }
+    setPhoneError('');
+    setMessage('');
+    setStep('sending');
+
+    const res = await request(DataURLS.mpesaSTK, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${userData?.data?.token}`,
-      },
-      body: JSON.stringify({
-        phone: formatted,
-        amount: totalAmount,
-        busName: cartContext.bus,
-        from: cartContext.pickupPoint,
-        to: cartContext.destination,
-      }),
-    })
-      .then(r => r.json())
-      .then(res => {
-        if (res.ResponseCode === '0' && res.CheckoutRequestID) {
-          // STK push accepted — now POLL for the real result, don't assume success
-          pollPaymentStatus(res.CheckoutRequestID);
-        } else {
-          stopPolling();
-          setStep('error');
-          setErrorMsg(res.errorMessage || res.error || 'M-Pesa request failed. Please try again.');
-        }
-      })
-      .catch(() => {
-        stopPolling();
-        setStep('error');
-        setErrorMsg('Could not reach payment server. Please check your connection and try again.');
-      });
+      token,
+      body: { phone: formatted, amount: total, busName: cart.bus, from: cart.pickupPoint, to: cart.destination },
+    });
+    if (!mounted.current) return;
+
+    if (res.ok && String(res.data?.ResponseCode) === '0' && res.data?.CheckoutRequestID) {
+      checkoutIdRef.current = res.data.CheckoutRequestID;
+      setStep('waiting');
+      startPolling();
+    } else {
+      setMessage(res.data?.errorMessage || res.error || 'We couldn’t send the M-Pesa request. Please try again.');
+      setStep('failed');
+    }
   };
 
-  const handleCancel = () => {
-    stopPolling();
-    setStep('form');
-    setErrorMsg('');
+  const recheck = async () => {
+    setStep('waiting');
+    const result = await checkStatus();
+    if (result === 'paid') saveBooking();
+    else if (result === 'pending') startPolling();
   };
 
-  return (
-    <div className="pay">
-      {/* Booking details */}
-      <div className="details">
-        <h5><FaBus size={16} style={{ marginRight: 8, color: '#16a34a' }} />Booking Summary</h5>
-        {(cartContext.seatsInfo || []).map((s, i) => (
-          <div className="div" key={i}>
-            <label><strong>Seat {s.seat}</strong> — {s.name || 'Passenger'}</label>
-            <label>Ksh {Number(cartContext.fare || 0).toLocaleString()}</label>
+  const reset = () => { stopTimers(); checkoutIdRef.current = null; setMessage(''); setStep('form'); };
+
+  if (step === 'form' || step === 'sending') {
+    return (
+      <form className="mpesa" onSubmit={pay} noValidate>
+        <div className="mpesa-brand">
+          <span className="mpesa-logo">M-PESA</span>
+          <div>
+            <h2>Pay {formatKES(total)}</h2>
+            <p>We’ll send a payment request to your phone. Enter your M-Pesa PIN to approve it.</p>
           </div>
-        ))}
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #e2e8f0' }}>
-          <p><strong>Route:</strong> {cartContext.pickupPoint} → {cartContext.destination}</p>
-          <p className="total-fare">
-            Total: <strong>Ksh {totalAmount.toLocaleString()}</strong>
-          </p>
+        </div>
+
+        <div className="field">
+          <label htmlFor="mpesa-phone">Safaricom phone number</label>
+          <div className="input-wrap">
+            <FiPhone className="input-icon" size={16} />
+            <input
+              id="mpesa-phone"
+              className={`input has-icon${phoneError ? ' is-invalid' : ''}`}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="0712 345 678"
+              value={phone}
+              onChange={(e) => { setPhone(e.target.value); setPhoneError(''); }}
+              aria-invalid={!!phoneError}
+              aria-describedby="mpesa-phone-hint"
+              disabled={step === 'sending'}
+            />
+          </div>
+          {phoneError
+            ? <span className="field-error" id="mpesa-phone-hint">{phoneError}</span>
+            : <span className="field-hint" id="mpesa-phone-hint">Formats: 07XX XXX XXX, 01XX XXX XXX or 2547XX XXX XXX</span>}
+        </div>
+
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={step === 'sending'}>
+          {step === 'sending' ? <><Spinner /> Sending request…</> : <>Send payment request · {formatKES(total)}</>}
+        </button>
+      </form>
+    );
+  }
+
+  if (step === 'waiting' || step === 'saving') {
+    return (
+      <div className="pay-status">
+        <div className="phone-anim" aria-hidden="true"><FiSmartphone size={34} /><span className="ring" /></div>
+        <h2>{step === 'saving' ? 'Payment received — issuing your ticket' : 'Check your phone'}</h2>
+        <p>
+          {step === 'saving'
+            ? 'Hang tight, we’re confirming your seats.'
+            : <>We sent an M-Pesa request to <strong>{phone}</strong>. Enter your PIN to pay <strong>{formatKES(total)}</strong>.</>}
+        </p>
+        <div className="status-row">
+          <Spinner />
+          <span>{step === 'saving' ? 'Confirming booking…' : `Waiting for confirmation${secondsLeft ? ` · ${secondsLeft}s` : '…'}`}</span>
+        </div>
+        {step === 'waiting' && <button className="btn btn-ghost btn-sm" onClick={reset}>Didn’t get a prompt? Start again</button>}
+      </div>
+    );
+  }
+
+  if (step === 'timeout') {
+    return (
+      <div className="pay-status">
+        <span className="status-icon warn"><FiAlertTriangle size={28} /></span>
+        <h2>Still waiting for M-Pesa</h2>
+        <p>We haven’t received a confirmation yet. If you already entered your PIN, tap <strong>Check again</strong> — don’t pay twice.</p>
+        <div className="status-actions">
+          <button className="btn btn-primary" onClick={recheck}><FiRefreshCw size={16} /> Check again</button>
+          <button className="btn btn-outline" onClick={reset}>Start over</button>
         </div>
       </div>
+    );
+  }
 
-      <div className="payment">
-        {step === 'form' && (
-          <>
-            <div className="payment-instruction">
-              <h5>💚 Pay with M-Pesa</h5>
-              <p>Enter your Safaricom number. An STK push will be sent to your phone — enter your M-Pesa PIN to confirm.</p>
-            </div>
-            {errorMsg && (
-              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', padding: '10px 14px', borderRadius: 10, marginBottom: 12, fontSize: 14, display: 'flex', gap: 8, alignItems: 'center' }}>
-                <FiAlertCircle size={16} /> {errorMsg}
-              </div>
-            )}
-            <div className="user-data">
-              <label><FiPhone size={14} /> M-Pesa Phone Number</label>
-              <input
-                type="tel"
-                placeholder="e.g. 0712 345 678"
-                value={phone}
-                onChange={e => setPhone(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handlePay()}
-              />
-              <p style={{ fontSize: 12, color: '#94a3b8', margin: '4px 0 12px' }}>
-                Accepted formats: 07XXXXXXXX · 254XXXXXXXXX
-              </p>
-              <button
-                onClick={handlePay}
-                style={{
-                  width: '100%', background: 'linear-gradient(135deg,#16a34a,#22c55e)',
-                  color: 'white', border: 'none', height: 52, borderRadius: 12,
-                  fontSize: 16, fontWeight: 700, cursor: 'pointer',
-                  fontFamily: 'DM Sans,sans-serif',
-                }}
-              >
-                Send STK Push — Ksh {totalAmount.toLocaleString()}
-              </button>
-              <p style={{ textAlign: 'center', fontSize: 12, color: '#94a3b8', marginTop: 12 }}>
-                🔒 Payments secured by Safaricom M-Pesa Daraja API
-              </p>
-            </div>
-          </>
-        )}
+  if (step === 'unsaved') {
+    return (
+      <div className="pay-status">
+        <span className="status-icon warn"><FiAlertTriangle size={28} /></span>
+        <h2>Payment received, booking not confirmed</h2>
+        <p>Your M-Pesa payment went through but we couldn’t save your booking{message ? `: ${message}` : '.'} Please retry — you will <strong>not</strong> be charged again.</p>
+        <div className="ref-box">
+          <span>Payment reference</span>
+          <code>{checkoutIdRef.current}</code>
+        </div>
+        <div className="status-actions">
+          <button className="btn btn-primary" onClick={saveBooking}><FiRefreshCw size={16} /> Retry booking</button>
+          <a className="btn btn-outline" href={SITE.phoneHref}>Call support</a>
+        </div>
+        <p className="fine">If this keeps happening, contact {SITE.email} with the reference above.</p>
+      </div>
+    );
+  }
 
-        {step === 'waiting' && (
-          <div style={{ textAlign: 'center', padding: '30px 20px' }}>
-            <div style={{ fontSize: 60, marginBottom: 16 }}>📱</div>
-            <h4 style={{ color: '#0f172a', marginBottom: 8 }}>Check Your Phone!</h4>
-            <p style={{ color: '#64748b', marginBottom: 20 }}>
-              An M-Pesa prompt has been sent to <strong>{phone}</strong>.<br />
-              Enter your <strong>M-Pesa PIN</strong> to complete the payment.
-            </p>
-            <div style={{
-              width: 80, height: 80, borderRadius: '50%',
-              background: countdown > 20 ? '#f0fdf4' : '#fef9c3',
-              border: `4px solid ${countdown > 20 ? '#16a34a' : '#f59e0b'}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              margin: '0 auto 20px', flexDirection: 'column',
-            }}>
-              <FiClock size={20} color={countdown > 20 ? '#16a34a' : '#d97706'} />
-              <strong style={{ fontSize: 18, color: countdown > 20 ? '#16a34a' : '#d97706' }}>
-                {countdown}s
-              </strong>
-            </div>
-            <p style={{ fontSize: 13, color: '#94a3b8' }}>
-              Confirming with Safaricom... checking every few seconds
-            </p>
-            <button
-              onClick={handleCancel}
-              style={{
-                marginTop: 16, background: 'none', border: '1.5px solid #e2e8f0',
-                padding: '10px 24px', borderRadius: 10, cursor: 'pointer',
-                color: '#64748b', fontFamily: 'DM Sans,sans-serif',
-              }}
-            >
-              ← Cancel & Try Again
-            </button>
-          </div>
-        )}
-
-        {step === 'success' && (
-          <div style={{ textAlign: 'center', padding: '40px 20px' }}>
-            <FiCheckCircle size={64} color="#16a34a" />
-            <h4 style={{ color: '#0f172a', marginTop: 16, marginBottom: 8 }}>Payment Confirmed!</h4>
-            <p style={{ color: '#64748b' }}>
-              Ksh {totalAmount.toLocaleString()} received via M-Pesa.<br />
-              Redirecting to your e-ticket...
-            </p>
-          </div>
-        )}
-
-        {step === 'error' && (
-          <div style={{ textAlign: 'center', padding: '30px 20px' }}>
-            <FiAlertCircle size={48} color="#dc2626" />
-            <h4 style={{ color: '#0f172a', marginTop: 16, marginBottom: 8 }}>Payment Failed</h4>
-            <p style={{ color: '#64748b', marginBottom: 20 }}>{errorMsg}</p>
-            <button
-              onClick={handleCancel}
-              style={{
-                background: '#16a34a', color: 'white', border: 'none',
-                padding: '12px 32px', borderRadius: 12, fontWeight: 700,
-                cursor: 'pointer', fontFamily: 'DM Sans,sans-serif',
-              }}
-            >
-              Try Again
-            </button>
-          </div>
-        )}
+  // failed
+  return (
+    <div className="pay-status">
+      <span className="status-icon err"><FiAlertCircle size={28} /></span>
+      <h2>Payment not completed</h2>
+      <p>{message || 'Something went wrong with the payment.'} You have not been charged.</p>
+      <div className="status-actions">
+        <button className="btn btn-primary" onClick={reset}>Try again</button>
       </div>
     </div>
   );

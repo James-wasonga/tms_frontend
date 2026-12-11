@@ -1,91 +1,177 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { HeaderFooterContext } from '../../contexts';
-import { FiCalendar, FiArrowRight, FiSearch, FiClock } from 'react-icons/fi';
-import { FaBus } from 'react-icons/fa';
-import './blogs.css';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FiArrowRight, FiClock, FiSearch, FiX, FiSmartphone, FiBriefcase, FiMap, FiRefreshCcw, FiGrid, FiShield } from 'react-icons/fi';
+import { EmptyState, PageHero } from '../../components/ui';
+import { SITE } from '../../config/site';
+import usePageTitle from '../../hooks/usePageTitle';
+import '../content.css';
 
-const allBlogs = [
-  { title: "Fast Ticket Issuance with MoveLink", date: "12 Dec 2023", tag: "Tech", readTime: "3 min", image: "", description: "With our automated system, your ticket gets generated instantly after payment. No queues, no waiting — just a QR code on your phone." },
-  { title: "5 Tips for Comfortable Long Distance Travel", date: "08 Jan 2024", tag: "Travel", readTime: "5 min", image: "", description: "Pack light, book an aisle seat, and make sure your bus has charging ports. Here's how to travel smarter on Kenya's intercity routes." },
-  { title: "Why M-Pesa is the Safest Way to Book Transport", date: "15 Feb 2024", tag: "Finance", readTime: "4 min", image: "", description: "M-Pesa payments are instant, traceable and reversible. Here's why we made it our primary payment method and how it protects you." },
-  { title: "The Ultimate Guide to Nairobi to Mombasa Buses", date: "20 Mar 2024", tag: "Guide", readTime: "8 min", image: "", description: "Distance, travel time, best operators, what to expect onboard, and how to get the best price — everything in one guide." },
-  { title: "How to Cancel and Get a Refund on MoveLink", date: "05 Apr 2024", tag: "Help", readTime: "3 min", image: "", description: "Plans changed? Here's a step-by-step walkthrough of how to cancel your ticket and receive a full or partial refund." },
-  { title: "New Routes: Now Serving Western Kenya", date: "01 May 2024", tag: "News", readTime: "2 min", image: "", description: "We've partnered with 12 new operators to bring reliable booking to Kisumu, Eldoret, Kakamega and surrounding areas." },
+const guides = [
+  {
+    tag: 'Payments', read: '3 min', icon: FiSmartphone, color: 'linear-gradient(135deg,#059669,#10b981)',
+    title: 'How paying with M-Pesa works',
+    excerpt: 'What happens after you tap “Send payment request” — and what to do if the prompt doesn’t show up.',
+    body: (
+      <>
+        <p>When you check out, we send an STK push to your Safaricom number. A prompt appears on your phone asking you to confirm the amount and enter your M-Pesa PIN.</p>
+        <h3>Step by step</h3>
+        <ol>
+          <li>Enter the Safaricom number you want to pay from.</li>
+          <li>Tap <strong>Send payment request</strong> and keep your phone unlocked.</li>
+          <li>Check the amount on the prompt, then enter your PIN.</li>
+          <li>Your ticket appears automatically once Safaricom confirms the payment.</li>
+        </ol>
+        <h3>No prompt?</h3>
+        <p>Make sure your phone has network and isn’t on a call. Wait about a minute, then tap “Start again”. If money left your account but no ticket appeared, don’t pay again — tap “Check again” or call us on {SITE.phone}.</p>
+      </>
+    ),
+  },
+  {
+    tag: 'Booking', read: '2 min', icon: FiGrid, color: 'linear-gradient(135deg,#0f172a,#334155)',
+    title: 'Choosing the best seat',
+    excerpt: 'Window or aisle, front or back? A few tips for picking the seat that suits your trip.',
+    body: (
+      <>
+        <p>The seat map shows the bus layout from the driver’s end. Grey seats are already taken; white seats are free.</p>
+        <ul>
+          <li><strong>Prone to motion sickness?</strong> Pick a seat towards the front, where the ride is smoother.</li>
+          <li><strong>Want to sleep?</strong> A window seat gives you something to lean on.</li>
+          <li><strong>Long legs or frequent stops?</strong> An aisle seat makes it easier to stretch and step out.</li>
+          <li><strong>Travelling together?</strong> Seats with the same row number sit side by side.</li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    tag: 'Travel tips', read: '4 min', icon: FiBriefcase, color: 'linear-gradient(135deg,#d97706,#f59e0b)',
+    title: 'What to pack for a long-distance bus trip',
+    excerpt: 'A short checklist so you arrive rested, charged and ready to go.',
+    body: (
+      <>
+        <ul>
+          <li>Your national ID or passport — operators may check it against your ticket.</li>
+          <li>A charged phone with your e-ticket ready, plus a power bank.</li>
+          <li>Water and light snacks for the road.</li>
+          <li>A light jacket — air-conditioned buses can get cold at night.</li>
+          <li>Keep valuables in a small bag on your lap, not in the luggage hold.</li>
+        </ul>
+        <p>Arrive at the boarding point at least 30 minutes before departure to load luggage and board calmly.</p>
+      </>
+    ),
+  },
+  {
+    tag: 'Help', read: '2 min', icon: FiRefreshCcw, color: 'linear-gradient(135deg,#e11d48,#f43f5e)',
+    title: 'Changing or cancelling a booking',
+    excerpt: 'Plans change. Here’s how to request a cancellation and what to expect.',
+    body: (
+      <>
+        <p>Open <strong>My trips</strong>, find the booking and tap <strong>Request cancellation</strong>. This sends our team your ticket number so we can process it quickly.</p>
+        <p>Whether you get a full or partial refund depends on how close to departure you cancel. See our Refund Policy for the details.</p>
+      </>
+    ),
+  },
+  {
+    tag: 'Booking', read: '2 min', icon: FiMap, color: 'linear-gradient(135deg,#2563eb,#3b82f6)',
+    title: 'Boarding with your e-ticket',
+    excerpt: 'No printing needed. Here’s what happens at the boarding point.',
+    body: (
+      <>
+        <p>Each passenger on your booking has their own QR code with their seat number. At boarding, show the code on your phone to the conductor.</p>
+        <p>Turn your screen brightness up so the code scans easily, and keep your ID handy. You can also print the ticket from the ticket page if you prefer paper.</p>
+      </>
+    ),
+  },
+  {
+    tag: 'Safety', read: '3 min', icon: FiShield, color: 'linear-gradient(135deg,#7c3aed,#8b5cf6)',
+    title: 'Staying safe when booking online',
+    excerpt: 'How to spot scams and keep your M-Pesa and account secure.',
+    body: (
+      <>
+        <ul>
+          <li>We will <strong>never</strong> ask for your M-Pesa PIN by phone, SMS or WhatsApp.</li>
+          <li>Only enter your PIN on the official Safaricom prompt on your own phone.</li>
+          <li>Check the amount on the M-Pesa prompt matches your booking total.</li>
+          <li>Use a strong password for your account and don’t share it.</li>
+        </ul>
+        <p>If something looks suspicious, contact us on {SITE.phone} before paying.</p>
+      </>
+    ),
+  },
 ];
 
-const tagColors = {
-  Tech: { bg: '#eff6ff', color: '#1d4ed8' },
-  Travel: { bg: '#f0fdf4', color: '#16a34a' },
-  Finance: { bg: '#fffbeb', color: '#d97706' },
-  Guide: { bg: '#fdf4ff', color: '#a21caf' },
-  Help: { bg: '#fff1f2', color: '#e11d48' },
-  News: { bg: '#ecfdf5', color: '#059669' },
-};
+const tags = ['All', ...Array.from(new Set(guides.map((g) => g.tag)))];
 
-const Blogs = ({ marginTop = 10, isShown = true }) => {
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
+const Blogs = () => {
+  usePageTitle('Travel guides');
   const [search, setSearch] = useState('');
-  const [activeTag, setActiveTag] = useState('All');
-  useEffect(() => { if (isShown) { setHeaderFooter(true); window.scrollTo(0, 0); } }, []);
+  const [tag, setTag] = useState('All');
+  const [active, setActive] = useState(null);
 
-  const tags = ['All', ...Array.from(new Set(allBlogs.map(b => b.tag)))];
-  const filtered = allBlogs.filter(b => {
-    const matchTag = activeTag === 'All' || b.tag === activeTag;
-    const matchSearch = b.title.toLowerCase().includes(search.toLowerCase()) || b.description.toLowerCase().includes(search.toLowerCase());
-    return matchTag && matchSearch;
-  });
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (e) => e.key === 'Escape' && setActive(null);
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; };
+  }, [active]);
+
+  const list = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return guides.filter((g) => (tag === 'All' || g.tag === tag) && (!q || g.title.toLowerCase().includes(q) || g.excerpt.toLowerCase().includes(q)));
+  }, [search, tag]);
 
   return (
-    <div className="blogs-page">
-      {isShown && (
-        <section className="blogs-hero">
-          <span className="blogs-label">Our Blog</span>
-          <h1>Travel <span className="blogs-accent">Insights</span> & News</h1>
-          <p>Tips, guides and updates to help you travel smarter across Kenya and East Africa.</p>
-          <div className="blogs-search-wrap">
-            <FiSearch size={18} className="blogs-search-icon"/>
-            <input placeholder="Search articles..." value={search} onChange={e => setSearch(e.target.value)}/>
-          </div>
-        </section>
-      )}
+    <div className="content-page">
+      <PageHero eyebrow="Travel guides" title={<>Travel <em>smarter</em> across Kenya.</>} subtitle="Practical tips for booking, paying and boarding — so your trip goes smoothly.">
+        <div className="hero-search">
+          <FiSearch size={18} />
+          <input className="input" placeholder="Search guides…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search guides" />
+        </div>
+      </PageHero>
 
-      <div className="blogs-body" style={{ marginTop }}>
-        {isShown && (
-          <div className="blogs-tags">
-            {tags.map(t => (
-              <button key={t} className={`blogs-tag-btn${activeTag === t ? ' active' : ''}`} onClick={() => setActiveTag(t)}>{t}</button>
-            ))}
+      <div className="container-x section" style={{ paddingTop: 48 }}>
+        <div className="pill-row">
+          {tags.map((t) => <button key={t} className={`pill${tag === t ? ' active' : ''}`} onClick={() => setTag(t)} aria-pressed={tag === t}>{t}</button>)}
+        </div>
+        {list.length === 0 ? (
+          <div className="card">
+            <EmptyState icon={<FiSearch size={24} />} title="No guides found" description="Try a different search term."
+              action={<button className="btn btn-outline" onClick={() => { setSearch(''); setTag('All'); }}>Clear filters</button>} />
+          </div>
+        ) : (
+          <div className="guides-grid">
+            {list.map((g) => {
+              const Icon = g.icon;
+              return (
+                <button className="guide" key={g.title} onClick={() => setActive(g)}>
+                  <div className="guide-cover" style={{ background: g.color }}><Icon /></div>
+                  <div className="guide-body">
+                    <div className="guide-meta"><span className="badge">{g.tag}</span><span><FiClock size={12} /> {g.read} read</span></div>
+                    <h3>{g.title}</h3>
+                    <p>{g.excerpt}</p>
+                    <span className="guide-more">Read guide <FiArrowRight size={14} /></span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
-
-        <div className="blogs-grid">
-          {filtered.map((b, i) => (
-            <article className="blog-article" key={i}>
-              <div className="blog-cover">
-                {b.image
-                  ? <img src={b.image} alt={b.title}/>
-                  : <div className="blog-cover-placeholder"><FaBus size={40} color="rgba(22,163,74,0.5)"/></div>}
-                <span className="blog-tag-badge" style={tagColors[b.tag]}>{b.tag}</span>
-              </div>
-              <div className="blog-content">
-                <div className="blog-meta">
-                  <span><FiCalendar size={12}/> {b.date}</span>
-                  <span><FiClock size={12}/> {b.readTime} read</span>
-                </div>
-                <h3>{b.title}</h3>
-                <p>{b.description}</p>
-                <a href="#" className="blog-read-more">Read more <FiArrowRight size={14}/></a>
-              </div>
-            </article>
-          ))}
-          {filtered.length === 0 && (
-            <div className="blogs-empty">
-              <p>No articles found for "<strong>{search}</strong>".</p>
-              <button onClick={() => { setSearch(''); setActiveTag('All'); }}>Clear filters</button>
-            </div>
-          )}
-        </div>
       </div>
+
+      {active && (
+        <div className="modal-overlay" onClick={() => setActive(null)}>
+          <article className="modal" role="dialog" aria-modal="true" aria-labelledby="guide-title" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-cover" style={{ background: active.color }}>
+              <active.icon />
+              <button className="modal-close" onClick={() => setActive(null)} aria-label="Close guide" autoFocus><FiX size={18} /></button>
+            </div>
+            <div className="modal-body prose">
+              <div className="guide-meta" style={{ marginBottom: 10 }}><span className="badge">{active.tag}</span><span><FiClock size={12} /> {active.read} read</span></div>
+              <h2 id="guide-title">{active.title}</h2>
+              {active.body}
+            </div>
+          </article>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,138 +1,89 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { HeaderFooterContext } from '../../../contexts';
+import React, { useContext, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { FiAlertCircle, FiLock, FiMail, FiPhone, FiUser } from 'react-icons/fi';
+import { UserContext } from '../../../contexts';
+import { Spinner } from '../../../components/ui';
 import { DataURLS } from '../../../utils/DataURLS';
-import { FiBus, FiEye, FiEyeOff, FiLock, FiMail, FiPhone, FiUser, FiMapPin, FiCheckCircle, FiShield, FiZap, FiSmile } from 'react-icons/fi';
-import { FaBus } from 'react-icons/fa';
-import '../LoginPage/index.css';
+import { request } from '../../../utils/api';
+import { storage } from '../../../utils/storage';
+import usePageTitle from '../../../hooks/usePageTitle';
+import { AuthLayout, Field, PasswordField, passwordProblem } from '../AuthLayout';
+import { redirectTarget } from '../LoginPage';
+import { normalisePhone } from '../../Payment/payment_methods/MPesaPayment';
 
 const RegisterPage = () => {
+  usePageTitle('Create account');
   const navigate = useNavigate();
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
-  const [credentials, setCredentials] = useState({ firstName: '', lastName: '', email: '', phoneNumber: '', location: '', password: '', confirmPassword: '' });
-  const [showPw, setShowPw] = useState(false);
-  const [status, setStatus] = useState({ loading: false, error: '', success: '' });
+  const location = useLocation();
+  const [, setUserData] = useContext(UserContext);
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
   const [agreed, setAgreed] = useState(false);
-
-  useEffect(() => { setHeaderFooter(false); window.scrollTo(0, 0); }, []);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const validate = () => {
-    if (!credentials.firstName) return 'First name is required.';
-    if (!credentials.email) return 'Email address is required.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(credentials.email)) return 'Enter a valid email address.';
-    if (!credentials.password || credentials.password.length < 6) return 'Password must be at least 6 characters.';
-    if (credentials.password !== credentials.confirmPassword) return 'Passwords do not match.';
-    if (!agreed) return 'Please agree to the terms and conditions.';
+    if (form.name.trim().length < 2) return 'Enter your full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return 'Enter a valid email address.';
+    if (form.phone && !normalisePhone(form.phone)) return 'Enter a valid Kenyan mobile number, e.g. 0712 345 678.';
+    const pw = passwordProblem(form.password);
+    if (pw) return pw;
+    if (!agreed) return 'Please accept the Terms and Privacy Policy to continue.';
     return null;
   };
 
-  const handleRegister = () => {
-    const err = validate();
-    if (err) { setStatus({ loading: false, error: err, success: '' }); return; }
-    setStatus({ loading: true, error: '', success: '' });
-    fetch(DataURLS.userSignUp, {
+  const submit = async (e) => {
+    e.preventDefault();
+    const problem = validate();
+    if (problem) return setError(problem);
+    setError('');
+    setLoading(true);
+    const res = await request(DataURLS.userSignUp, {
       method: 'POST',
-      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: `${credentials.firstName} ${credentials.lastName}`.trim(),
-        email: credentials.email,
-        phone: credentials.phoneNumber,
-        address: credentials.location,
-        password: credentials.password,
-      }),
-    })
-      .then(r => r.json())
-      .then(response => {
-        if (!response.error) {
-          setStatus({ loading: false, error: '', success: 'Account created! Redirecting to login...' });
-          setTimeout(() => navigate('/login'), 1500);
-        } else {
-          setStatus({ loading: false, error: response.error || 'Registration failed. Please try again.', success: '' });
-        }
-      })
-      .catch(() => setStatus({ loading: false, error: 'Connection error. Please try again.', success: '' }));
+      body: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), password: form.password },
+    });
+    setLoading(false);
+    if (!res.ok) return setError(res.error);
+
+    if (res.data?.token) {
+      const u = res.data.user || {};
+      const auth = { loggedIn: true, data: { token: res.data.token, user: { _id: u._id, name: u.name, email: u.email, phone: u.phone, address: u.address } } };
+      storage.setUser(auth);
+      setUserData(auth);
+      navigate(redirectTarget(location), { replace: true });
+    } else {
+      navigate('/login', { replace: true, state: { ...location.state, notice: 'Account created. Please sign in.' } });
+    }
+    return undefined;
   };
 
-  const field = (label, key, type = 'text', placeholder = '', icon) => (
-    <div className="auth-field">
-      <label>{label}</label>
-      <div className="auth-field-inner">
-        {icon && React.cloneElement(icon, { size: 16, className: 'field-icon' })}
-        <input type={type} placeholder={placeholder} value={credentials[key]} onChange={e => setCredentials({ ...credentials, [key]: e.target.value })} />
-      </div>
-    </div>
-  );
-
   return (
-    <div className="auth-page">
-      <div className="auth-left">
-        <Link to="/" className="auth-left-logo">
-          <div className="logo-icon"><FaBus size={20} color="white"/></div>
-          <span>Move<em>Link</em></span>
-        </Link>
-        <div className="auth-left-content">
-          <div className="auth-left-badge"><span className="dot"/> Join 50,000+ travellers</div>
-          <h2>Start Your <span>Journey</span> Today</h2>
-          <p>Create your free account and unlock instant bus booking across 50+ routes in Kenya and beyond.</p>
-        </div>
-        <div className="auth-left-features">
-          <div className="auth-feature"><div className="auth-feature-icon"><FiCheckCircle size={15}/></div>Free account, no credit card required</div>
-          <div className="auth-feature"><div className="auth-feature-icon"><FiZap size={15}/></div>Book tickets in under 60 seconds</div>
-          <div className="auth-feature"><div className="auth-feature-icon"><FiShield size={15}/></div>Your data is safe and encrypted</div>
-        </div>
-      </div>
-
-      <div className="auth-right">
-        <div className="auth-form-container" style={{ maxWidth: 480 }}>
-          <h1 className="auth-form-title">Create your account</h1>
-          <p className="auth-form-subtitle">Fill in the details below to get started — it's free!</p>
-
-          {status.loading && <div className="auth-loading"><span className="auth-spinner"/><span>Creating your account...</span></div>}
-          {status.error && <div className="auth-alert error">⚠ {status.error}</div>}
-          {status.success && <div className="auth-alert success">✓ {status.success}</div>}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            {field('First Name *', 'firstName', 'text', 'John', <FiUser/>)}
-            {field('Last Name', 'lastName', 'text', 'Trevor', <FiUser/>)}
-          </div>
-          {field('Email Address *', 'email', 'email', 'you@example.com', <FiMail/>)}
-          {field('Phone Number', 'phoneNumber', 'tel', '+254 7XX XXX XXX', <FiPhone/>)}
-          {field('City / Location', 'location', 'text', 'Nairobi', <FiMapPin/>)}
-
-          <div className="auth-field">
-            <label>Password *</label>
-            <div className="auth-field-inner">
-              <FiLock size={16} className="field-icon"/>
-              <input type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" className="has-right-btn"
-                value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/>
-              <button className="password-toggle" onClick={() => setShowPw(!showPw)}>
-                {showPw ? <FiEyeOff size={16}/> : <FiEye size={16}/>}
-              </button>
-            </div>
-          </div>
-
-          <div className="auth-field">
-            <label>Confirm Password *</label>
-            <div className="auth-field-inner">
-              <FiLock size={16} className="field-icon"/>
-              <input type="password" placeholder="Repeat your password"
-                value={credentials.confirmPassword} onChange={e => setCredentials({ ...credentials, confirmPassword: e.target.value })}/>
-            </div>
-          </div>
-
-          <label className="remember-me" style={{ marginBottom: 24 }}>
-            <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)}/>
-            <span>I agree to the <Link to="#" style={{color:'#16a34a',textDecoration:'none',fontWeight:600}}>Terms & Conditions</Link> and <Link to="#" style={{color:'#16a34a',textDecoration:'none',fontWeight:600}}>Privacy Policy</Link></span>
-          </label>
-
-          <button className="auth-submit-btn" onClick={handleRegister} disabled={status.loading}>
-            {status.loading ? <><span className="auth-spinner"/> Creating account...</> : 'Create Account →'}
-          </button>
-
-          <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>
-        </div>
-      </div>
-    </div>
+    <AuthLayout
+      title="Create your account"
+      subtitle="It’s free and takes less than a minute."
+      aside={{
+        title: 'Travel smarter across Kenya.',
+        text: 'Create an account to book seats in seconds and keep every ticket on your phone.',
+        points: ['Free to join — no card needed', 'Book in under two minutes', 'Your data stays private'],
+      }}
+      footer={<>Already have an account? <Link to="/login" state={location.state}>Sign in</Link></>}
+    >
+      {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}
+      <form onSubmit={submit} noValidate>
+        <Field id="name" label="Full name" icon={<FiUser size={16} />} placeholder="Jane Wanjiku" autoComplete="name" value={form.name} onChange={set('name')} autoFocus />
+        <Field id="email" label="Email" type="email" icon={<FiMail size={16} />} placeholder="you@example.com" autoComplete="email" value={form.email} onChange={set('email')} />
+        <Field id="phone" label={<>Phone number <span className="opt">(for M-Pesa)</span></>} type="tel" inputMode="tel" icon={<FiPhone size={16} />} placeholder="0712 345 678" autoComplete="tel" value={form.phone} onChange={set('phone')} />
+        <PasswordField id="password" label="Password" icon={<FiLock size={16} />} placeholder="At least 8 characters" autoComplete="new-password" value={form.password} onChange={set('password')}
+          hint="Use 8+ characters including a number." />
+        <label className="checkbox auth-terms">
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and <Link to="/privacy" target="_blank">Privacy Policy</Link>.</span>
+        </label>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
+          {loading ? <><Spinner /> Creating account…</> : 'Create account'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 };
 

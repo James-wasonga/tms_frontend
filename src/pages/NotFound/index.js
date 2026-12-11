@@ -1,28 +1,21 @@
-import React, { useContext, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { HeaderFooterContext } from '../../contexts';
-import { FaBus } from 'react-icons/fa';
-import { FiArrowLeft, FiHome } from 'react-icons/fi';
-import './notfound.css';
+import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { FiArrowLeft, FiSearch } from 'react-icons/fi';
+import usePageTitle from '../../hooks/usePageTitle';
+import '../content.css';
 
 const NotFound = () => {
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
-  useEffect(() => { setHeaderFooter(true); window.scroll(0, 0); }, []);
-
+  usePageTitle('Page not found');
+  const navigate = useNavigate();
   return (
-    <div className="notfound-page">
-      <div className="notfound-inner">
-        <div className="notfound-icon"><FaBus size={48} color="#16a34a"/></div>
-        <h1 className="notfound-code">404</h1>
-        <h2 className="notfound-title">Page Not Found</h2>
-        <p className="notfound-desc">
-          Looks like this bus route doesn't exist! The page you're looking for may have been moved, deleted, or never existed.
-        </p>
-        <div className="notfound-actions">
-          <Link to="/" className="notfound-btn primary"><FiHome size={16}/> Go Home</Link>
-          <button className="notfound-btn outline" onClick={() => window.history.back()}>
-            <FiArrowLeft size={16}/> Go Back
-          </button>
+    <div className="nf">
+      <div>
+        <div className="nf-code">404</div>
+        <h1>This stop isn’t on our route</h1>
+        <p>The page you’re looking for may have moved or no longer exists.</p>
+        <div className="nf-actions">
+          <Link to="/tickets" className="btn btn-primary"><FiSearch size={16} /> Find a bus</Link>
+          <button className="btn btn-outline" onClick={() => navigate(-1)}><FiArrowLeft size={16} /> Go back</button>
         </div>
       </div>
     </div>

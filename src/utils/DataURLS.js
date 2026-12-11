@@ -1,7 +1,11 @@
-// export let BASEURL = "http://localhost:8085";
-export let BASEURL = "https://tms-backend-a6kg.onrender.com";
+// API base URL. Override with REACT_APP_API_URL in a .env file; otherwise
+// development talks to the local backend and production builds to the hosted one.
+const DEFAULT_URL =
+  process.env.NODE_ENV === 'production'
+    ? 'https://tms-backend-a6kg.onrender.com'
+    : 'http://localhost:8085';
 
-let APPURL = "http://localhost:3002";
+export const BASEURL = (process.env.REACT_APP_API_URL || DEFAULT_URL).replace(/\/$/, '');
 
 export const DataURLS = {
   // Auth - User
@@ -36,13 +40,5 @@ export const DataURLS = {
 
   // Payments
   mpesaSTK: `${BASEURL}/api/payments/mpesa-stk`,
-  mpesaStatus: `${BASEURL}/api/payments/mpesa-status`,  // ← NEW, used for polling
+  mpesaStatus: `${BASEURL}/api/payments/mpesa-status`,
 };
-
-export const wakeUpBackend = () => {
-  fetch(`${BASEURL}/api/health`, { method: 'GET' })
-    .then(() => console.log('[TMS] Backend is awake ✅'))
-    .catch(() => console.log('[TMS] Backend offline - check if server is running'));
-};
-
-export { APPURL };
