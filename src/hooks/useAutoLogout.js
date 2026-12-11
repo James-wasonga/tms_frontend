@@ -1,9 +1,19 @@
-// src/hooks/useAutoLogout.js
 import { useContext, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserContext } from '../contexts'; // Adjust import path if needed
+import { UserContext } from '../contexts';
+import { storage } from '../utils/storage';
 
 const INACTIVITY_LIMIT_MS = 20 * 60 * 1000; // 20 minutes
+
+// Reads the `exp` claim of a JWT without verifying it (verification is the server's job).
+const tokenExpiry = (token) => {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload?.exp ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
 
 export const useAutoLogout = () => {
   const [userData, setUserData] = useContext(UserContext);
@@ -11,38 +21,36 @@ export const useAutoLogout = () => {
   const lastActivity = useRef(Date.now());
 
   useEffect(() => {
-    // Only run when user is logged in
-    if (!userData?.loggedIn) return;
+    if (!userData?.loggedIn) return undefined;
 
-    // Update timestamp on user interaction
-    const updateActivity = () => {
-      lastActivity.current = Date.now();
+    const logout = (reason) => {
+      storage.clearUser();
+      setUserData({ loggedIn: false, data: {} });
+      navigate('/login', { state: { notice: reason } });
     };
 
-    // User activity events to monitor
-    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
-    events.forEach(event => 
-      window.addEventListener(event, updateActivity, { passive: true })
-    );
+    const exp = tokenExpiry(userData?.data?.token);
+    if (exp && exp <= Date.now()) {
+      logout('Your session has expired. Please sign in again.');
+      return undefined;
+    }
 
-    // Check inactivity every 10 seconds
-    const checkInterval = setInterval(() => {
-      const timePassed = Date.now() - lastActivity.current;
-      if (timePassed >= INACTIVITY_LIMIT_MS) {
-        // Perform logout
-        localStorage.removeItem('app_user');
-        setUserData({ loggedIn: false, data: {} });
-        alert('You have been logged out due to 20 minutes of inactivity.');
-        navigate('/login');
+    lastActivity.current = Date.now();
+    const updateActivity = () => { lastActivity.current = Date.now(); };
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+    events.forEach((e) => window.addEventListener(e, updateActivity, { passive: true }));
+
+    const interval = setInterval(() => {
+      if (Date.now() - lastActivity.current >= INACTIVITY_LIMIT_MS) {
+        logout('You were signed out after 20 minutes of inactivity.');
+      } else if (exp && exp <= Date.now()) {
+        logout('Your session has expired. Please sign in again.');
       }
     }, 10000);
 
-    // Cleanup listeners and interval on unmount or logout
     return () => {
-      clearInterval(checkInterval);
-      events.forEach(event => 
-        window.removeEventListener(event, updateActivity)
-      );
+      clearInterval(interval);
+      events.forEach((e) => window.removeEventListener(e, updateActivity));
     };
-  }, [userData?.loggedIn, setUserData, navigate]);
+  }, [userData?.loggedIn, userData?.data?.token, setUserData, navigate]);
 };

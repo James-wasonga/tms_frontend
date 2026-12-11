@@ -1,619 +1,311 @@
-import React, { useContext, useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { UserContext, HeaderFooterContext } from '../../contexts';
-import { useGet } from '../../hooks';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FiAlertCircle, FiCalendar, FiEye, FiEyeOff, FiLock, FiLogOut, FiMail, FiPhone, FiRefreshCw, FiUser, FiArrowRight, FiHelpCircle } from 'react-icons/fi';
+import { FaTicket } from 'react-icons/fa6';
+import { UserContext } from '../../contexts';
+import { EmptyState, Spinner, useToast } from '../../components/ui';
 import { DataURLS } from '../../utils/DataURLS';
-import { 
-  FiUser, FiCalendar, FiMapPin, FiLogOut, FiEdit2, 
-  FiLock, FiList, FiGrid, FiTrash2, FiEye, FiEyeOff, 
-  FiCheckCircle, FiXCircle, FiRefreshCw, FiPhone, FiMail 
-} from 'react-icons/fi';
-import { FaBus } from 'react-icons/fa';
+import { request } from '../../utils/api';
+import { formatDate, formatKES, seatLabels, toDate } from '../../utils/format';
+import { storage } from '../../utils/storage';
+import { SITE } from '../../config/site';
+import usePageTitle from '../../hooks/usePageTitle';
+import { ticketNumber } from '../Ticket';
+import { passwordProblem } from '../Auth/AuthLayout';
 import './profile.css';
 
-const tabs = [
-  { id: 0, label: 'Dashboard', icon: <FiGrid size={16}/> },
-  { id: 1, label: 'My Bookings', icon: <FiList size={16}/> },
-  { id: 2, label: 'Edit Profile', icon: <FiEdit2 size={16}/> },
-  { id: 3, label: 'Change Password', icon: <FiLock size={16}/> },
+const TABS = [
+  { id: 'trips', label: 'My trips', icon: <FaTicket size={15} /> },
+  { id: 'account', label: 'Account details', icon: <FiUser size={15} /> },
+  { id: 'security', label: 'Password', icon: <FiLock size={15} /> },
 ];
 
 const Profile = () => {
   const [userData, setUserData] = useContext(UserContext);
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
-  const [activeTab, setActiveTab] = useState(0);
-  const [refreshBookings, setRefreshBookings] = useState(0);
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-
-  // Redirect if unauthenticated
-  useEffect(() => {
-    setHeaderFooter(true);
-    window.scrollTo(0, 0);
-    if (!userData?.loggedIn) {
-      navigate('/login');
-    }
-  }, [userData, navigate, setHeaderFooter]);
+  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'trips';
+  usePageTitle(TABS.find((t) => t.id === tab)?.label);
 
   const token = userData?.data?.token;
   const user = userData?.data?.user || {};
 
-  // Fetch user bookings with manual/interval trigger
-  const bookings = useGet({
-    url: DataURLS.userBookings,
-    options: { 
-      method: 'GET', 
-      headers: { Authorization: `Bearer ${token}` } 
-    },
-    dependecies: [token, refreshBookings],
-  });
-
-  // Auto-refresh live bookings every 15 seconds
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (userData?.loggedIn && token) {
-        setRefreshBookings(prev => prev + 1);
-      }
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [userData, token]);
-
-  const triggerRefresh = useCallback(() => {
-    setRefreshBookings(prev => prev + 1);
-  }, []);
-
-  const logout = () => {
-    localStorage.removeItem('app_user');
+  const logout = useCallback((notice) => {
+    storage.clearUser();
     setUserData({ loggedIn: false, data: {} });
-    navigate('/login');
-  };
-
-  if (!userData?.loggedIn) return null;
+    navigate('/login', { state: notice ? { notice } : undefined });
+  }, [navigate, setUserData]);
+  const onUnauthorized = useCallback(() => logout('Your session has expired. Please sign in again.'), [logout]);
 
   return (
     <div className="profile-page">
-      {/* Profile Hero Header */}
-      <div className="profile-hero">
-        <div className="profile-hero-inner">
-          <div className="profile-avatar-wrap">
-            <div className="profile-avatar">
-              {user?.name?.[0]?.toUpperCase() || <FiUser />}
-            </div>
+      <section className="profile-hero">
+        <div className="container-x profile-hero-inner">
+          <span className="avatar xl">{user.name?.[0]?.toUpperCase() || <FiUser />}</span>
+          <div className="profile-id">
+            <h1>{user.name || 'Your account'}</h1>
+            <p>
+              {user.email && <span><FiMail size={13} /> {user.email}</span>}
+              {user.phone && <span><FiPhone size={13} /> {user.phone}</span>}
+            </p>
           </div>
-          <div className="profile-hero-info">
-            <h2>{user?.name || 'Passenger'}</h2>
-            <p><FiMail size={13} style={{ marginRight: 4 }}/> {user?.email || 'No email registered'}</p>
-            {user?.phone && <span className="profile-phone"><FiPhone size={12}/> {user.phone}</span>}
-          </div>
-          <button className="profile-logout-btn" onClick={logout}>
-            <FiLogOut size={16}/> Logout
-          </button>
+          <button className="btn btn-light btn-sm profile-logout" onClick={() => logout()}><FiLogOut size={15} /> Sign out</button>
         </div>
-      </div>
+      </section>
 
-      <div className="profile-body">
-        {/* Navigation Sidebar */}
-        <aside className="profile-sidebar">
-          {tabs.map(tab => (
+      <div className="container-x profile-body">
+        <nav className="profile-tabs" aria-label="Account sections">
+          {TABS.map((t) => (
             <button
-              key={tab.id}
-              className={`profile-tab${activeTab === tab.id ? ' active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              key={t.id}
+              className={`ptab${tab === t.id ? ' active' : ''}`}
+              onClick={() => setParams(t.id === 'trips' ? {} : { tab: t.id })}
+              aria-current={tab === t.id ? 'page' : undefined}
             >
-              {tab.icon} {tab.label}
+              {t.icon} {t.label}
             </button>
           ))}
-          <button className="profile-tab danger" onClick={logout}>
-            <FiLogOut size={16}/> Logout
-          </button>
-        </aside>
+        </nav>
 
-        {/* Tab Content Area */}
-        <main className="profile-content">
-          {activeTab === 0 && (
-            <Dashboard 
-              bookings={bookings} 
-              user={user} 
-              onNavigateBookings={() => setActiveTab(1)} 
-            />
-          )}
-          {activeTab === 1 && (
-            <Bookings 
-              bookings={bookings} 
-              token={token} 
-              onRefresh={triggerRefresh} 
-            />
-          )}
-          {activeTab === 2 && (
-            <EditProfile 
-              user={user} 
-              token={token} 
-              setUserData={setUserData} 
-              userData={userData} 
-            />
-          )}
-          {activeTab === 3 && (
-            <ChangePassword 
-              token={token} 
-              userId={user?._id || user?.id} 
-              onLogout={logout} 
-            />
-          )}
-        </main>
+        <div className="profile-panel">
+          {tab === 'trips' && <Trips token={token} onUnauthorized={onUnauthorized} />}
+          {tab === 'account' && <EditProfile user={user} token={token} userData={userData} setUserData={setUserData} />}
+          {tab === 'security' && <ChangePassword token={token} />}
+        </div>
       </div>
     </div>
   );
 };
 
-/* ── Dashboard Tab ────────────────────────────────────────── */
-const Dashboard = ({ bookings, user, onNavigateBookings }) => {
-  const list = bookings?.results || [];
-  const active = list.filter(b => !b.canceled && !b.cancelled).length;
-  const canceled = list.filter(b => b.canceled || b.cancelled).length;
-  const total = list.length;
+/* ── Trips ─────────────────────────────────────────────── */
+const Trips = ({ token, onUnauthorized }) => {
+  const navigate = useNavigate();
+  const [state, setState] = useState({ loading: true, error: '', list: [] });
 
-  return (
-    <div className="dashboard">
-      <h3 className="section-heading">Welcome back, {user?.name?.split(' ')[0] || 'Passenger'} 👋</h3>
-      
-      <div className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon blue"><FaBus size={20}/></div>
-          <div className="stat-num">{total}</div>
-          <div className="stat-label">Total Bookings</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon green"><FiCheckCircle size={20}/></div>
-          <div className="stat-num">{active}</div>
-          <div className="stat-label">Active Tickets</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon red"><FiXCircle size={20}/></div>
-          <div className="stat-num">{canceled}</div>
-          <div className="stat-label">Cancelled</div>
-        </div>
-      </div>
-
-      {/* Traveler Personal Info */}
-      <div className="profile-info-card">
-        <h4>Account Overview</h4>
-        <div className="info-grid">
-          <div className="info-item">
-            <span className="info-label">Full Name</span>
-            <span className="info-val">{user?.name || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">Email Address</span>
-            <span className="info-val">{user?.email || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">Phone Number</span>
-            <span className="info-val">{user?.phone || '—'}</span>
-          </div>
-          <div className="info-item">
-            <span className="info-label">City / Address</span>
-            <span className="info-val">{user?.address || '—'}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Live Recent Bookings Preview */}
-      <div className="profile-info-card">
-        <div className="card-header-flex">
-          <h4>Recent Travel Activity</h4>
-          {total > 0 && (
-            <button className="view-all-link" onClick={onNavigateBookings}>
-              View All ({total}) →
-            </button>
-          )}
-        </div>
-        {total === 0 ? (
-          <p className="no-data-text">No active bookings found. Book your next bus trip today!</p>
-        ) : (
-          <div className="recent-bookings">
-            {list.slice(0, 3).map((b, i) => {
-              const isCancelled = b.canceled || b.cancelled;
-              return (
-                <div className="recent-booking-item" key={b._id || i}>
-                  <div className="booking-route-icon">
-                    <FaBus size={16} color={isCancelled ? '#94a3b8' : '#16a34a'}/>
-                  </div>
-                  <div className="booking-route-info">
-                    <strong>{b.from || b.pickupPoint || 'Origin'} → {b.to || b.destination || 'Destination'}</strong>
-                    <span>{b.paymentType || 'M-PESA'} · Ksh {Number(b.amount || b.fare || 0).toLocaleString()}</span>
-                  </div>
-                  <span className={`booking-badge ${isCancelled ? 'canceled' : 'active'}`}>
-                    {isCancelled ? 'Cancelled' : 'Active'}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-/* ── Live Bookings Tab ────────────────────────────────────── */
-const Bookings = ({ bookings, token, onRefresh }) => {
-  const [cancellingId, setCancellingId] = useState(null);
-  const [actionError, setActionError] = useState('');
-
-  const handleCancel = async (id) => {
-    if (!window.confirm('Are you sure you want to cancel this booking? This action cannot be undone.')) return;
-    
-    setCancellingId(id);
-    setActionError('');
-
-    try {
-      const response = await fetch(`${DataURLS.deleteBooking}${id}`, {
-        method: 'DELETE',
-        headers: { 
-          Authorization: `Bearer ${token}`, 
-          Accept: 'application/json', 
-          'Content-Type': 'application/json' 
-        },
-      });
-
-      const res = await response.json();
-      if (response.ok && !res.error) {
-        onRefresh();
-      } else {
-        setActionError(res.error || 'Failed to cancel booking. Please try again.');
-      }
-    } catch (err) {
-      setActionError('Network error occurred while cancelling.');
-    } finally {
-      setCancellingId(null);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setState((s) => ({ ...s, loading: true, error: '' }));
+    const res = await request(DataURLS.userBookings, { token });
+    if (res.status === 401) { onUnauthorized(); return; }
+    if (res.ok) {
+      const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
+      setState({ loading: false, error: '', list });
+    } else {
+      setState((s) => ({ ...s, loading: false, error: res.error }));
     }
+  }, [token, onUnauthorized]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const onFocus = () => load(true);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [load]);
+
+  const trips = useMemo(() => {
+    const local = storage.getTrips();
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return state.list
+      .map((b) => {
+        const id = b._id || b.id;
+        const extra = local[id] || {};
+        const date = toDate(extra.date || b.date || b.journeyDate);
+        return {
+          id,
+          raw: b,
+          extra,
+          from: extra.pickupPoint || b.from || b.boardingPoints || '',
+          to: extra.destination || b.to || '',
+          bus: extra.bus || b.bus?.name || '',
+          date,
+          createdAt: toDate(b.createdAt),
+          seats: extra.seatsInfo?.map((s) => s.seat) || seatLabels(b.seatNumber),
+          amount: Number(b.price || b.amount || extra.total || 0),
+          upcoming: date ? date >= today : true,
+        };
+      })
+      .sort((a, c) => (c.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
+  }, [state.list]);
+
+  const upcoming = trips.filter((t) => t.upcoming);
+  const past = trips.filter((t) => !t.upcoming);
+
+  const openTicket = (t) => {
+    if (!t.extra?.id) return;
+    navigate('/ticket-confirmation', { state: { booking: t.extra } });
   };
 
-  const list = bookings?.results || [];
+  const cancelHref = (t) =>
+    `${SITE.emailHref}?subject=${encodeURIComponent(`Cancellation request ${ticketNumber(t.id)}`)}&body=${encodeURIComponent(
+      `Hello ${SITE.name} team,\n\nI would like to cancel booking ${ticketNumber(t.id)} (${t.from}${t.to ? ` to ${t.to}` : ''}, seat ${t.seats.join(', ')}).\n\nThank you.`
+    )}`;
+
+  const card = (t) => (
+    <article className={`trip${t.upcoming ? '' : ' is-past'}`} key={t.id}>
+      <div className="trip-date">
+        {t.date ? (
+          <>
+            <span className="td-mon">{t.date.toLocaleDateString('en-KE', { month: 'short' })}</span>
+            <span className="td-day">{t.date.getDate()}</span>
+          </>
+        ) : <FaTicket size={18} />}
+      </div>
+      <div className="trip-info">
+        <h3>{t.from || 'Trip'}{t.to && <> <FiArrowRight size={15} className="trip-arrow" /> {t.to}</>}</h3>
+        <p>
+          {t.bus && <span>{t.bus}</span>}
+          {t.seats.length > 0 && <span>Seat {t.seats.join(', ')}</span>}
+          {t.date
+            ? <span><FiCalendar size={12} /> {formatDate(t.date)}</span>
+            : t.createdAt && <span>Booked {formatDate(t.createdAt)}</span>}
+        </p>
+        <span className="trip-ref">{ticketNumber(t.id)}</span>
+      </div>
+      <div className="trip-side">
+        <strong>{formatKES(t.amount)}</strong>
+        <span className={`badge ${t.upcoming ? 'badge-brand' : ''}`}>{t.upcoming ? 'Upcoming' : 'Completed'}</span>
+        <div className="trip-actions">
+          {t.extra?.id && <button className="btn btn-outline btn-sm" onClick={() => openTicket(t)}>View ticket</button>}
+          {t.upcoming && <a className="btn btn-ghost btn-sm" href={cancelHref(t)}>Request cancellation</a>}
+        </div>
+      </div>
+    </article>
+  );
 
   return (
-    <div className="bookings-section">
-      <div className="section-header-flex">
-        <h3 className="section-heading">My Bookings ({list.length})</h3>
-        <button className="refresh-btn" onClick={onRefresh} disabled={bookings.loading}>
-          <FiRefreshCw size={14} className={bookings.loading ? 'spin-icon' : ''}/>
-          {bookings.loading ? 'Refreshing...' : 'Live Sync'}
+    <div>
+      <div className="panel-head">
+        <div>
+          <h2>My trips</h2>
+          <p>{trips.length ? `${upcoming.length} upcoming · ${past.length} past` : 'All your bookings in one place.'}</p>
+        </div>
+        <button className="btn btn-outline btn-sm" onClick={() => load()} disabled={state.loading}>
+          {state.loading ? <Spinner /> : <FiRefreshCw size={15} />} Refresh
         </button>
       </div>
 
-      {actionError && <div className="profile-alert error">⚠ {actionError}</div>}
-
-      {bookings.loading && !list.length ? (
-        <div className="profile-loading">
-          <div className="profile-spinner"/>
-          <p>Fetching your live bookings...</p>
+      {state.loading && !state.list.length ? (
+        <div className="trip-list">
+          {[0, 1].map((i) => <div key={i} className="trip skeleton" style={{ height: 112 }} />)}
         </div>
-      ) : bookings.error ? (
-        <div className="profile-empty">
-          <FiXCircle size={40} color="#f87171"/>
-          <h4>Could Not Load Bookings</h4>
-          <p>Please check your internet connection and try refreshing.</p>
-          <button className="profile-empty-btn" onClick={onRefresh}>Try Again</button>
+      ) : state.error && !state.list.length ? (
+        <div className="card">
+          <EmptyState tone="danger" icon={<FiAlertCircle size={26} />} title="Couldn’t load your trips" description={state.error}
+            action={<button className="btn btn-primary" onClick={() => load()}><FiRefreshCw size={16} /> Try again</button>} />
         </div>
-      ) : !list.length ? (
-        <div className="profile-empty">
-          <FaBus size={48} color="#cbd5e1"/>
-          <h4>No Bookings Found</h4>
-          <p>You haven't booked any tickets yet.</p>
-          <a href="/search/all/all/0" className="profile-empty-btn">Search &amp; Book Buses</a>
+      ) : !trips.length ? (
+        <div className="card">
+          <EmptyState tone="brand" icon={<FaTicket size={24} />} title="No trips yet" description="When you book a bus, your tickets will show up here."
+            action={<Link to="/tickets" className="btn btn-primary">Find a bus <FiArrowRight size={16} /></Link>} />
         </div>
       ) : (
-        <div className="bookings-list">
-          {list.map((b, i) => {
-            const isCancelled = b.canceled || b.cancelled;
-            const bookingId = b._id || b.id;
-
-            return (
-              <div className={`booking-card ${isCancelled ? 'canceled' : ''}`} key={bookingId || i}>
-                <div className="booking-card-left">
-                  <div className="booking-bus-icon">
-                    <FaBus size={20} color={isCancelled ? '#94a3b8' : '#16a34a'}/>
-                  </div>
-                  <div className="booking-info">
-                    <strong className="booking-route">
-                      {b.from || b.pickupPoint || 'Origin'} → {b.to || b.destination || 'Destination'}
-                    </strong>
-                    <div className="booking-meta">
-                      {(b.company || b.busName || b.bus) && (
-                        <span>🚌 {b.company || b.busName || b.bus}</span>
-                      )}
-                      {(b.date || b.journeyDate) && (
-                        <span>
-                          <FiCalendar size={12}/> {new Date(b.date || b.journeyDate).toLocaleDateString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
-                        </span>
-                      )}
-                      {b.seatNumber && <span>💺 Seat {b.seatNumber}</span>}
-                      <span>💳 {b.paymentType || 'M-PESA'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="booking-card-right">
-                  <div className="booking-amount">
-                    Ksh {Number(b.amount || b.fare || 0).toLocaleString()}
-                  </div>
-                  <span className={`booking-badge ${isCancelled ? 'canceled' : 'active'}`}>
-                    {isCancelled ? '✕ Cancelled' : '✓ Active'}
-                  </span>
-                  {!isCancelled && bookingId && (
-                    <button 
-                      className="booking-cancel-btn" 
-                      onClick={() => handleCancel(bookingId)}
-                      disabled={cancellingId === bookingId}
-                    >
-                      <FiTrash2 size={13}/> {cancellingId === bookingId ? 'Cancelling...' : 'Cancel'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          {upcoming.length > 0 && <div className="trip-group"><h4>Upcoming</h4><div className="trip-list">{upcoming.map(card)}</div></div>}
+          {past.length > 0 && <div className="trip-group"><h4>Past trips</h4><div className="trip-list">{past.map(card)}</div></div>}
+          <p className="trips-help"><FiHelpCircle size={14} /> Need help with a booking? Call <a href={SITE.phoneHref}>{SITE.phone}</a> or read our <Link to="/refund-policy">refund policy</Link>.</p>
+        </>
       )}
     </div>
   );
 };
 
-/* ── Edit Profile Tab ─────────────────────────────────────── */
-const EditProfile = ({ user, token, setUserData, userData }) => {
-  const [form, setForm] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    phone: user?.phone || '',
-    address: user?.address || ''
-  });
+/* ── Account details ───────────────────────────────────── */
+const EditProfile = ({ user, token, userData, setUserData }) => {
+  const toast = useToast();
+  const [form, setForm] = useState({ name: user.name || '', email: user.email || '', phone: user.phone || '', address: user.address || '' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const [status, setStatus] = useState({ loading: false, success: '', error: '' });
-
-  // Sync state if user context updates externally
-  useEffect(() => {
-    setForm({
-      name: user?.name || '',
-      email: user?.email || '',
-      phone: user?.phone || '',
-      address: user?.address || ''
-    });
-  }, [user]);
-
-  const handleUpdate = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.email.trim()) {
-      setStatus({ loading: false, success: '', error: 'Name and Email are required.' });
-      return;
-    }
-
-    setStatus({ loading: true, success: '', error: '' });
-
-    try {
-      const response = await fetch(DataURLS.editProfile, {
-        method: 'PUT',
-        headers: { 
-          Authorization: `Bearer ${token}`, 
-          Accept: 'application/json', 
-          'Content-Type': 'application/json' 
-        },
-        body: JSON.stringify({ ...form, userid: user?._id || user?.id }),
-      });
-
-      const res = await response.json();
-
-      if (response.ok && !res.error) {
-        // Construct updated state object
-        const updatedUser = { ...user, ...form };
-        const updatedContext = {
-          ...userData,
-          data: {
-            ...userData.data,
-            user: updatedUser
-          }
-        };
-
-        // Save locally and globally so changes stick across sessions
-        setUserData(updatedContext);
-        localStorage.setItem('app_user', JSON.stringify(updatedContext));
-
-        setStatus({ 
-          loading: false, 
-          success: 'Profile details updated successfully!', 
-          error: '' 
-        });
-      } else {
-        setStatus({ loading: false, success: '', error: res.error || 'Update failed. Try again.' });
-      }
-    } catch (err) {
-      setStatus({ loading: false, success: '', error: 'Network connection failed.' });
-    }
+    if (!form.name.trim()) return setError('Please enter your full name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return setError('Please enter a valid email address.');
+    setError('');
+    setSaving(true);
+    // The user is identified by the auth token; no user id is sent from the client.
+    const res = await request(DataURLS.editProfile, {
+      method: 'PUT',
+      token,
+      body: { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), address: form.address.trim() },
+    });
+    setSaving(false);
+    if (!res.ok) return setError(res.error);
+    const updated = { ...userData, data: { ...userData.data, user: { ...user, ...(res.data?.user || form) } } };
+    setUserData(updated);
+    storage.setUser(updated);
+    toast.success('Your details have been updated.');
+    return undefined;
   };
 
   return (
-    <div className="edit-section">
-      <h3 className="section-heading">Edit Profile</h3>
-      
-      {status.success && <div className="profile-alert success">✓ {status.success}</div>}
-      {status.error && <div className="profile-alert error">⚠ {status.error}</div>}
-
-      <form className="edit-form" onSubmit={handleUpdate}>
-        <div className="edit-form-row">
-          <div className="edit-field">
-            <label>Full Name *</label>
-            <input 
-              type="text" 
-              value={form.name} 
-              onChange={e => setForm({ ...form, name: e.target.value })} 
-              placeholder="e.g. John Doe" 
-              required
-            />
-          </div>
-          <div className="edit-field">
-            <label>Email Address *</label>
-            <input 
-              type="email" 
-              value={form.email} 
-              onChange={e => setForm({ ...form, email: e.target.value })} 
-              placeholder="e.g. john@example.com" 
-              required
-            />
-          </div>
+    <div>
+      <div className="panel-head"><div><h2>Account details</h2><p>Used for your tickets and booking receipts.</p></div></div>
+      <form className="card form-card" onSubmit={submit} noValidate>
+        {error && <div className="alert alert-error"><FiAlertCircle size={16} /> {error}</div>}
+        <div className="form-grid">
+          <div className="field"><label htmlFor="pf-name">Full name</label><input id="pf-name" className="input" value={form.name} onChange={set('name')} autoComplete="name" /></div>
+          <div className="field"><label htmlFor="pf-email">Email</label><input id="pf-email" type="email" className="input" value={form.email} onChange={set('email')} autoComplete="email" /></div>
+          <div className="field"><label htmlFor="pf-phone">Phone <span className="opt">(for M-Pesa)</span></label><input id="pf-phone" type="tel" className="input" value={form.phone} onChange={set('phone')} placeholder="0712 345 678" autoComplete="tel" /></div>
+          <div className="field"><label htmlFor="pf-city">City <span className="opt">(optional)</span></label><input id="pf-city" className="input" value={form.address} onChange={set('address')} placeholder="Nairobi" autoComplete="address-level2" /></div>
         </div>
-
-        <div className="edit-form-row">
-          <div className="edit-field">
-            <label>Phone Number</label>
-            <input 
-              type="tel" 
-              value={form.phone} 
-              onChange={e => setForm({ ...form, phone: e.target.value })} 
-              placeholder="+254 7XX XXX XXX"
-            />
-          </div>
-          <div className="edit-field">
-            <label>City / Location</label>
-            <input 
-              type="text" 
-              value={form.address} 
-              onChange={e => setForm({ ...form, address: e.target.value })} 
-              placeholder="e.g. Nairobi, Kenya"
-            />
-          </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? <><Spinner /> Saving…</> : 'Save changes'}</button>
         </div>
-
-        <button type="submit" className="profile-save-btn" disabled={status.loading}>
-          {status.loading ? 'Saving Changes...' : 'Save Profile Changes'}
-        </button>
       </form>
     </div>
   );
 };
 
-/* ── Change Password Tab ──────────────────────────────────── */
-const ChangePassword = ({ token, userId, onLogout }) => {
+/* ── Password ──────────────────────────────────────────── */
+const PasswordInput = ({ id, label, value, onChange, autoComplete }) => {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="input-wrap">
+        <input id={id} type={show ? 'text' : 'password'} className="input has-action" value={value} onChange={onChange} autoComplete={autoComplete} />
+        <button type="button" className="input-action" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
+          {show ? <FiEyeOff size={16} /> : <FiEye size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const ChangePassword = ({ token }) => {
+  const toast = useToast();
   const [form, setForm] = useState({ old_password: '', new_password: '', confirm: '' });
-  const [showOld, setShowOld] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [status, setStatus] = useState({ loading: false, success: '', error: '' });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const handleChangePassword = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-
-    if (!form.old_password) {
-      setStatus({ loading: false, error: 'Please enter your current password.', success: '' });
-      return;
-    }
-    if (form.new_password.length < 6) {
-      setStatus({ loading: false, error: 'New password must be at least 6 characters long.', success: '' });
-      return;
-    }
-    if (form.new_password !== form.confirm) {
-      setStatus({ loading: false, error: 'New passwords do not match.', success: '' });
-      return;
-    }
-
-    setStatus({ loading: true, success: '', error: '' });
-
-    try {
-      const response = await fetch(DataURLS.editPassword, {
-        method: 'PUT',
-        headers: { 
-          Authorization: `Bearer ${token}`, 
-          Accept: 'application/json', 
-          'Content-Type': 'application/json' 
-        },
-        body: JSON.stringify({ 
-          old_password: form.old_password, 
-          new_password: form.new_password, 
-          userid: userId 
-        }),
-      });
-
-      const res = await response.json();
-
-      if (response.ok && !res.error) {
-        setStatus({ 
-          loading: false, 
-          success: 'Password updated successfully! You can use your new password next time you log in.', 
-          error: '' 
-        });
-        setForm({ old_password: '', new_password: '', confirm: '' });
-      } else {
-        setStatus({ 
-          loading: false, 
-          success: '', 
-          error: res.error || 'Failed to update password. Verify your current password.' 
-        });
-      }
-    } catch (err) {
-      setStatus({ loading: false, success: '', error: 'Network error occurred. Try again.' });
-    }
+    if (!form.old_password) return setError('Enter your current password.');
+    const problem = passwordProblem(form.new_password);
+    if (problem) return setError(problem);
+    if (form.new_password !== form.confirm) return setError('The new passwords don’t match.');
+    setError('');
+    setSaving(true);
+    const res = await request(DataURLS.editPassword, { method: 'PUT', token, body: { old_password: form.old_password, new_password: form.new_password } });
+    setSaving(false);
+    if (!res.ok) return setError(res.error);
+    setForm({ old_password: '', new_password: '', confirm: '' });
+    toast.success('Password updated.');
+    return undefined;
   };
 
   return (
-    <div className="edit-section">
-      <h3 className="section-heading">Change Security Password</h3>
-      
-      {status.success && <div className="profile-alert success">✓ {status.success}</div>}
-      {status.error && <div className="profile-alert error">⚠ {status.error}</div>}
-
-      <form className="edit-form" style={{ maxWidth: 460 }} onSubmit={handleChangePassword}>
-        <div className="edit-field">
-          <label>Current Password *</label>
-          <div className="pw-field-wrap">
-            <input 
-              type={showOld ? 'text' : 'password'} 
-              value={form.old_password} 
-              onChange={e => setForm({ ...form, old_password: e.target.value })} 
-              placeholder="Enter current password..."
-              required
-            />
-            <button 
-              type="button" 
-              className="pw-toggle" 
-              onClick={() => setShowOld(!showOld)}
-              tabIndex="-1"
-            >
-              {showOld ? <FiEyeOff size={16}/> : <FiEye size={16}/>}
-            </button>
-          </div>
+    <div>
+      <div className="panel-head"><div><h2>Password</h2><p>Use at least 8 characters, including a number.</p></div></div>
+      <form className="card form-card narrow" onSubmit={submit} noValidate>
+        {error && <div className="alert alert-error"><FiAlertCircle size={16} /> {error}</div>}
+        <PasswordInput id="pw-old" label="Current password" value={form.old_password} onChange={set('old_password')} autoComplete="current-password" />
+        <PasswordInput id="pw-new" label="New password" value={form.new_password} onChange={set('new_password')} autoComplete="new-password" />
+        <PasswordInput id="pw-confirm" label="Confirm new password" value={form.confirm} onChange={set('confirm')} autoComplete="new-password" />
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? <><Spinner /> Updating…</> : 'Update password'}</button>
         </div>
-
-        <div className="edit-field">
-          <label>New Password *</label>
-          <div className="pw-field-wrap">
-            <input 
-              type={showNew ? 'text' : 'password'} 
-              value={form.new_password} 
-              onChange={e => setForm({ ...form, new_password: e.target.value })} 
-              placeholder="Min 6 characters..."
-              required
-            />
-            <button 
-              type="button" 
-              className="pw-toggle" 
-              onClick={() => setShowNew(!showNew)}
-              tabIndex="-1"
-            >
-              {showNew ? <FiEyeOff size={16}/> : <FiEye size={16}/>}
-            </button>
-          </div>
-        </div>
-
-        <div className="edit-field">
-          <label>Confirm New Password *</label>
-          <input 
-            type="password" 
-            value={form.confirm} 
-            onChange={e => setForm({ ...form, confirm: e.target.value })} 
-            placeholder="Repeat new password..."
-            required
-          />
-        </div>
-
-        <button type="submit" className="profile-save-btn" disabled={status.loading}>
-          {status.loading ? 'Updating Password...' : 'Update Password'}
-        </button>
       </form>
     </div>
   );

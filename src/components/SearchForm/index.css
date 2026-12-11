@@ -1,0 +1,40 @@
+.search-form { display: grid; gap: 14px; }
+.sf-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sf-label { font-size: 12.5px; font-weight: 600; color: var(--ink-600); letter-spacing: 0.01em; }
+.sf-control { position: relative; }
+.sf-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--brand-600); z-index: 2; pointer-events: none; }
+.sf-date-input { height: 52px; padding-left: 44px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+.sf-date-input::placeholder { font-weight: 400; }
+
+.sf-route { position: relative; display: grid; gap: 14px; }
+.sf-swap {
+  position: absolute; right: 44px; top: 50%; transform: translateY(-36%); z-index: 3;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--ink-200); background: var(--surface); color: var(--ink-700);
+  display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow-sm);
+  transition: transform 0.25s var(--ease), color 0.15s, border-color 0.15s;
+}
+.sf-swap svg { transform: rotate(90deg); }
+.sf-swap:hover { color: var(--brand-700); border-color: var(--brand-200); }
+.sf-swap:active { transform: translateY(-36%) rotate(180deg); }
+
+.sf-submit { height: 54px; font-size: 16px; border-radius: 12px; margin-top: 4px; }
+
+/* Inline bar variant (search results page) */
+.sf-bar {
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.sf-bar .sf-route { grid-template-columns: 1fr 1fr; gap: 12px; }
+.sf-bar .sf-swap { right: auto; left: calc(50% - 17px); top: auto; bottom: 9px; transform: none; }
+.sf-bar .sf-swap svg { transform: none; }
+.sf-bar .sf-swap:active { transform: rotate(180deg); }
+.sf-bar .sf-submit { margin-top: 0; height: 52px; padding: 0 26px; }
+
+@media (max-width: 900px) {
+  .sf-bar { grid-template-columns: 1fr; }
+  .sf-bar .sf-route { grid-template-columns: 1fr; }
+  .sf-bar .sf-swap { left: auto; right: 44px; top: 50%; bottom: auto; transform: translateY(-36%); }
+  .sf-bar .sf-swap svg { transform: rotate(90deg); }
+}

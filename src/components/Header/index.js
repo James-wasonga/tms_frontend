@@ -1,229 +1,174 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import {
-  FiMenu, FiX, FiUser, FiLogOut, FiHome, FiInfo,
-  FiHelpCircle, FiBookOpen, FiPhone, FiLogIn, FiUserPlus, FiTicket
-} from 'react-icons/fi';
-import { FaBus } from 'react-icons/fa';
-import { HeaderFooterContext, UserContext } from '../../contexts';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { FiMenu, FiX, FiUser, FiLogOut, FiChevronDown, FiArrowRight, FiPhone, FiGrid } from 'react-icons/fi';
+import { UserContext } from '../../contexts';
+import { Logo } from '../ui';
+import { storage } from '../../utils/storage';
+import { SITE } from '../../config/site';
 import './index.css';
 
 const navLinks = [
-  { to: '/', label: 'Home', icon: <FiHome size={17} /> },
-  { to: '/about', label: 'About', icon: <FiInfo size={17} /> },
-  { to: '/faqs', label: 'FAQs', icon: <FiHelpCircle size={17} /> },
-  { to: '/blogs', label: 'Blog', icon: <FiBookOpen size={17} /> },
-  { to: '/contact', label: 'Contact', icon: <FiPhone size={17} /> },
+  { to: '/tickets', label: 'Find buses' },
+  { to: '/about', label: 'About' },
+  { to: '/faqs', label: 'Help' },
+  { to: '/blogs', label: 'Blog' },
+  { to: '/contact', label: 'Contact' },
 ];
 
+const OPERATOR_ROLES = ['owner', 'admin', 'superadmin'];
+
 const Header = () => {
-  const [headerFooter] = useContext(HeaderFooterContext);
   const [userData, setUserData] = useContext(UserContext);
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
 
+  const user = userData?.data?.user || {};
+  const isOperator = OPERATOR_ROLES.includes(user.role);
+  const firstName = user.name?.split(' ')[0] || 'Account';
+  const initial = user.name?.[0]?.toUpperCase() || 'U';
+
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+  useEffect(() => { setMobileOpen(false); setMenuOpen(false); }, [location.pathname]);
+
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const close = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
 
   const logout = () => {
-    localStorage.removeItem('app_user');
+    storage.clearUser();
     setUserData({ loggedIn: false, data: {} });
     navigate('/');
   };
 
-  if (!headerFooter) return null;
-
-  const isActive = (path) => {
-    if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
-  };
+  const onDarkHero = location.pathname === '/' && !scrolled;
 
   return (
     <>
-      {/* ── TOP BAR — desktop only ── */}
-      <div className="header-topbar">
-        <div className="topbar-inner">
-          <div className="topbar-left">
-            <a href="tel:+254710733045" className="topbar-item">
-              📞 +254 710 733 045
-            </a>
-            {/* <span className="topbar-sep" />
-            <a href="mailto:support@movelink.co.ke" className="topbar-item">
-              ✉ support@movelink.co.ke
-            </a> */}
-          </div>
-          <div className="topbar-right">
-            {userData.loggedIn ? (
-              <button className="topbar-btn" onClick={() => navigate('/profile')}>
-                <FiUser size={13} /> My Account
-              </button>
-            ) : (
-              <>
-                <button className="topbar-btn" onClick={() => navigate('/login')}>
-                  <FiLogIn size={13} /> Sign In
-                </button>
-                <span className="topbar-sep" />
-                <button className="topbar-btn" onClick={() => navigate('/register')}>
-                  <FiUserPlus size={13} /> Sign Up
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+      <a href="#main" className="skip-link">Skip to content</a>
+      <header className={`site-header${scrolled ? ' is-scrolled' : ''}${onDarkHero ? ' is-transparent' : ''}`}>
+        <div className="container-x header-inner">
+          <Logo light={onDarkHero} />
 
-      {/* ── MAIN NAV ── */}
-      <header className={`site-header${scrolled ? ' scrolled' : ''}`}>
-        <div className="header-inner">
-          {/* Logo */}
-          <Link to="/" className="header-logo">
-            <div className="logo-icon-wrap">
-              <FaBus size={17} color="white" />
-            </div>
-            <span className="logo-text">Move<em>Link</em></span>
-          </Link>
-
-          {/* Desktop nav links */}
-          <nav className="header-nav">
-            {navLinks.map(link => (
-              <Link
-                key={link.to}
-                to={link.to}
-                className={`nav-link${isActive(link.to) ? ' active' : ''}`}
-              >
+          <nav className="header-nav" aria-label="Main">
+            {navLinks.map((link) => (
+              <NavLink key={link.to} to={link.to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
                 {link.label}
-              </Link>
+              </NavLink>
             ))}
           </nav>
 
-          {/* Desktop right actions */}
           <div className="header-actions">
             {userData.loggedIn ? (
-              <>
-                <button className="header-user-btn" onClick={() => navigate('/profile')}>
-                  <div className="user-avatar">
-                    {userData.data?.user?.name?.[0]?.toUpperCase() || 'U'}
+              <div className="account-menu" ref={menuRef}>
+                <button
+                  className="account-trigger"
+                  onClick={() => setMenuOpen((o) => !o)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                >
+                  <span className="avatar">{initial}</span>
+                  <span className="account-name">{firstName}</span>
+                  <FiChevronDown size={16} className={`chev${menuOpen ? ' open' : ''}`} />
+                </button>
+                {menuOpen && (
+                  <div className="account-dropdown" role="menu">
+                    <div className="dropdown-head">
+                      <strong>{user.name || 'Your account'}</strong>
+                      <span>{user.email}</span>
+                    </div>
+                    {isOperator ? (
+                      <Link role="menuitem" to="/create-bus" className="dropdown-item"><FiGrid size={16} /> Operator console</Link>
+                    ) : (
+                      <Link role="menuitem" to="/profile" className="dropdown-item"><FiUser size={16} /> My trips & profile</Link>
+                    )}
+                    <button role="menuitem" className="dropdown-item danger" onClick={logout}><FiLogOut size={16} /> Sign out</button>
                   </div>
-                  <span className="user-name">
-                    {userData.data?.user?.name?.split(' ')[0] || 'Profile'}
-                  </span>
-                </button>
-                <button className="header-logout-btn" onClick={logout} title="Logout">
-                  <FiLogOut size={16} />
-                </button>
-              </>
+                )}
+              </div>
             ) : (
-              <button className="header-cta-btn" onClick={() => navigate('/tickets')}>
-                🎫 Buy a Ticket
-              </button>
+              <Link to="/login" className="header-signin">Sign in</Link>
             )}
-
-            {/* Hamburger — mobile only */}
+            <Link to="/tickets" className="btn btn-primary btn-sm header-cta">
+              Book a ticket <FiArrowRight size={15} />
+            </Link>
             <button
               className="hamburger"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              aria-label="Toggle menu"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={mobileOpen}
             >
-              {mobileOpen ? <FiX size={22} /> : <FiMenu size={22} />}
+              <FiMenu size={22} />
             </button>
           </div>
         </div>
       </header>
 
-      {/* ── MOBILE SLIDE-OUT MENU ── */}
-      {mobileOpen && (
-        <div className="mobile-overlay" onClick={() => setMobileOpen(false)} />
-      )}
-      <div className={`mobile-menu${mobileOpen ? ' open' : ''}`}>
-        <div className="mobile-menu-top">
-          <Link to="/" className="header-logo" onClick={() => setMobileOpen(false)}>
-            <div className="logo-icon-wrap">
-              <FaBus size={17} color="white" />
-            </div>
-            <span className="logo-text">Move<em>Link</em></span>
-          </Link>
-          <button className="mobile-close-btn" onClick={() => setMobileOpen(false)}>
+      <div className={`drawer-overlay${mobileOpen ? ' open' : ''}`} onClick={() => setMobileOpen(false)} aria-hidden="true" />
+      <aside className={`mobile-drawer${mobileOpen ? ' open' : ''}`} aria-hidden={!mobileOpen} aria-label="Menu">
+        <div className="drawer-top">
+          <Logo onClick={() => setMobileOpen(false)} />
+          <button className="drawer-close" onClick={() => setMobileOpen(false)} aria-label="Close menu">
             <FiX size={22} />
           </button>
         </div>
 
-        {/* User info bar inside mobile menu */}
         {userData.loggedIn && (
-          <div className="mobile-user-bar">
-            <div className="mobile-user-avatar">
-              {userData.data?.user?.name?.[0]?.toUpperCase() || 'U'}
-            </div>
+          <div className="drawer-user">
+            <span className="avatar lg">{initial}</span>
             <div>
-              <div className="mobile-user-name">{userData.data?.user?.name}</div>
-              <div className="mobile-user-email">{userData.data?.user?.email}</div>
+              <strong>{user.name}</strong>
+              <span>{user.email}</span>
             </div>
           </div>
         )}
 
-        <nav className="mobile-nav">
-          {navLinks.map(link => (
-            <Link
-              key={link.to}
-              to={link.to}
-              className={`mobile-nav-link${isActive(link.to) ? ' active' : ''}`}
-              onClick={() => setMobileOpen(false)}
-            >
-              <span className="mobile-nav-icon">{link.icon}</span>
+        <nav className="drawer-nav" aria-label="Mobile">
+          <NavLink to="/" end className={({ isActive }) => `drawer-link${isActive ? ' active' : ''}`}>Home</NavLink>
+          {navLinks.map((link) => (
+            <NavLink key={link.to} to={link.to} className={({ isActive }) => `drawer-link${isActive ? ' active' : ''}`}>
               {link.label}
-            </Link>
+            </NavLink>
           ))}
         </nav>
 
-        <div className="mobile-menu-footer">
+        <div className="drawer-footer">
+          <Link to="/tickets" className="btn btn-primary btn-block">Book a ticket</Link>
           {userData.loggedIn ? (
             <>
-              <button
-                className="mobile-footer-btn primary"
-                onClick={() => { navigate('/tickets'); setMobileOpen(false); }}
-              >
-                🎫 Buy a Ticket
-              </button>
-              <button
-                className="mobile-footer-btn outline"
-                onClick={() => { navigate('/profile'); setMobileOpen(false); }}
-              >
-                <FiUser size={15} /> My Profile
-              </button>
-              <button className="mobile-footer-btn danger" onClick={logout}>
-                <FiLogOut size={15} /> Logout
-              </button>
+              <Link to={isOperator ? '/create-bus' : '/profile'} className="btn btn-outline btn-block">
+                {isOperator ? 'Operator console' : 'My trips & profile'}
+              </Link>
+              <button className="btn btn-danger-ghost btn-block" onClick={logout}><FiLogOut size={16} /> Sign out</button>
             </>
           ) : (
-            <>
-              <button
-                className="mobile-footer-btn primary"
-                onClick={() => { navigate('/tickets'); setMobileOpen(false); }}
-              >
-                🎫 Buy a Ticket
-              </button>
-              <button
-                className="mobile-footer-btn outline"
-                onClick={() => { navigate('/login'); setMobileOpen(false); }}
-              >
-                <FiLogIn size={15} /> Sign In
-              </button>
-              <button
-                className="mobile-footer-btn ghost"
-                onClick={() => { navigate('/register'); setMobileOpen(false); }}
-              >
-                <FiUserPlus size={15} /> Create Account
-              </button>
-            </>
+            <div className="drawer-auth">
+              <Link to="/login" className="btn btn-outline">Sign in</Link>
+              <Link to="/register" className="btn btn-dark">Create account</Link>
+            </div>
           )}
+          <a href={SITE.phoneHref} className="drawer-support"><FiPhone size={15} /> {SITE.phone}</a>
         </div>
-      </div>
+      </aside>
     </>
   );
 };

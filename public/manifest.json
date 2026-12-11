@@ -1,0 +1,11 @@
+{
+  "short_name": "MoveLink",
+  "name": "MoveLink — Intercity bus tickets",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0b1324",
+  "background_color": "#f6f7f9"
+}

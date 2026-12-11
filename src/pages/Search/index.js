@@ -1,538 +1,373 @@
-import React, { useContext, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import "./index.css";
-import { FormCheck, Toast } from "react-bootstrap";
-import {
-  FiCalendar, FiFilter, FiMapPin, FiNavigation2,
-  FiRefreshCw, FiSearch, FiClock, FiAlertCircle
-} from "react-icons/fi";
-import { FaBus } from "react-icons/fa";
-import Select from "react-select";
-import { DataURLS } from "../../utils/DataURLS";
-import Lottie from "lottie-react";
-import DatePicker from "react-datepicker";
-import "react-datepicker/dist/react-datepicker.css";
-import { HeaderFooterContext, CartContext } from "../../contexts";
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FiAlertCircle, FiArrowRight, FiCalendar, FiClock, FiFilter, FiMapPin, FiNavigation, FiRefreshCw, FiSearch, FiX, FiSunrise, FiSun, FiSunset, FiMoon } from 'react-icons/fi';
+import SearchForm from '../../components/SearchForm';
+import { EmptyState, PageHero, useToast } from '../../components/ui';
+import { CartContext } from '../../contexts';
+import { DataURLS } from '../../utils/DataURLS';
+import { request } from '../../utils/api';
+import { formatDate, formatKES, minutesFromTime, toDate, toISODay } from '../../utils/format';
+import { EMPTY_CART } from '../../utils/storage';
+import usePageTitle from '../../hooks/usePageTitle';
+import './index.css';
 
-const busTypes = ["AC", "Delux", "Normal", "Suspense AC", "Suspense Delux"];
-const seatOptions = [11, 16, 29, 52, 67, 72];
+const BUS_TYPES = ['AC', 'Delux', 'Normal', 'Suspense AC', 'Suspense Delux'];
+const TIME_SLOTS = [
+  { id: 'morning', label: 'Morning', hint: '5am–12pm', icon: <FiSunrise size={16} />, from: 300, to: 720 },
+  { id: 'afternoon', label: 'Afternoon', hint: '12pm–5pm', icon: <FiSun size={16} />, from: 720, to: 1020 },
+  { id: 'evening', label: 'Evening', hint: '5pm–9pm', icon: <FiSunset size={16} />, from: 1020, to: 1260 },
+  { id: 'night', label: 'Night', hint: '9pm–5am', icon: <FiMoon size={16} />, from: 1260, to: 300 },
+];
+const SORTS = [
+  { id: 'departure', label: 'Earliest departure' },
+  { id: 'price', label: 'Lowest price' },
+  { id: 'seats', label: 'Most seats left' },
+];
+const EMPTY_FILTER = { operators: [], types: [], slots: [], maxPrice: null };
 
-const selectStyles = {
-  control: (provided, state) => ({
-    ...provided,
-    minHeight: 48,
-    borderRadius: 12,
-    border: state.isFocused
-      ? "2px solid #16a34a"
-      : "1px solid #d1d5db",
-    boxShadow: "none",
-    paddingLeft: 20,
-  }),
-
-  menu: (provided) => ({
-    ...provided,
-    zIndex: 9999,
-    borderRadius: 12,
-    overflow: "hidden",
-    marginTop: 6,
-  }),
-
-  menuList: (provided) => ({
-    ...provided,
-    maxHeight: 220,
-  }),
-
-  option: (provided, state) => ({
-    ...provided,
-    backgroundColor: state.isSelected
-      ? "#16a34a"
-      : state.isFocused
-      ? "#ecfdf5"
-      : "#fff",
-    color: state.isSelected ? "#fff" : "#111827",
-    padding: "14px 18px",
-    fontWeight: 500,
-    cursor: "pointer",
-  }),
-
-  placeholder: (provided) => ({
-    ...provided,
-    color: "#6b7280",
-  }),
-
-  menuPortal: base => ({
-    ...base,
-    zIndex: 99999,
-  }),
-
-  singleValue: (provided) => ({
-    ...provided,
-    fontWeight: 600,
-    color: "#111827",
-  }),
+const clean = (v) => (v && v !== 'all' && v !== 'undefined' ? v : '');
+const matchesPlace = (points, place) =>
+  (points || []).some((p) => {
+    const a = String(p).toLowerCase();
+    const b = place.toLowerCase();
+    return a.includes(b) || b.includes(a);
+  });
+const inSlot = (mins, slot) => (slot.from < slot.to ? mins >= slot.from && mins < slot.to : mins >= slot.from || mins < slot.to);
+const seatsLeft = (bus) => {
+  const total = Number(bus.numberOfSeats) || 0;
+  const taken = new Set([...(bus.bookedSeat || []), ...(bus.soldSeat || [])].map(String)).size;
+  return total ? Math.max(0, total - taken) : Number(bus.seatsAvailable) || 0;
 };
+const busImage = (bus) => bus.image || `/images/buses/${bus.slug}.jpg`;
 
 const Search = () => {
   const params = useParams();
   const navigate = useNavigate();
-  const [, setHeaderFooter] = useContext(HeaderFooterContext);
-  const [, setCartContext] = useContext(CartContext);
+  const toast = useToast();
+  const [, setCart] = useContext(CartContext);
 
-  const [toastMsg, setToastMsg] = useState("");
-  const [showFilter, setShowFilter] = useState(false);
-  const [locations, setLocations] = useState({ results: [], loading: false });
+  const from = clean(params.pickupPoint);
+  const to = clean(params.destinationPoint);
+  const date = toDate(params.date);
+
+  usePageTitle(from && to ? `${from} to ${to}` : 'Find buses');
+
   const [allBuses, setAllBuses] = useState([]);
-  const [buses, setBuses] = useState({ results: [], loading: false, error: false, message: "" });
-  const [filter, setFilter] = useState({ type: null, price: 5000, seats: null, operators: [] }); //add operators to filter state
+  const [status, setStatus] = useState({ loading: true, error: '' });
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [sort, setSort] = useState('departure');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const [ticketInfo, setTicketInfo] = useState({
-    pickupPoint: params?.pickupPoint !== "undefined" && params?.pickupPoint !== "all" ? params?.pickupPoint : "",
-    destination: params?.destinationPoint !== "undefined" && params?.destinationPoint !== "all" ? params?.destinationPoint : "",
-    date: params?.date && params?.date !== "null" && params?.date !== "0"
-      ? new Date(Number(params?.date)) : null,
-  });
+  const fetchBuses = useCallback(async () => {
+    setStatus({ loading: true, error: '' });
+    const res = await request(DataURLS.buses);
+    if (res.ok) {
+      setAllBuses(Array.isArray(res.data) ? res.data : res.data?.data || []);
+      setStatus({ loading: false, error: '' });
+    } else {
+      setStatus({ loading: false, error: res.error });
+    }
+  }, []);
+
+  useEffect(() => { fetchBuses(); }, [fetchBuses]);
+  useEffect(() => { setFilter(EMPTY_FILTER); }, [from, to, params.date]);
 
   useEffect(() => {
-    setHeaderFooter(true);
-    window.scroll(0, 0);
-    fetchLocations();
-    fetchBuses();
-  }, []); // eslint-disable-line
+    document.body.style.overflow = drawerOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [drawerOpen]);
 
-  // Re-filter whenever ticketInfo or filter changes
-  useEffect(() => {
-    applyLocalFilter(allBuses);
-  }, [ticketInfo.pickupPoint, ticketInfo.destination, ticketInfo.date, filter, allBuses]); // eslint-disable-line
-
-  const fetchLocations = () => {
-    fetch(DataURLS.locations, { method: "GET" })
-      .then(r => r.json())
-      .then(res => setLocations({ results: Array.isArray(res) ? res : [], loading: false }))
-      .catch(() => setLocations({ results: [], loading: false }));
-  };
-
-  const fetchBuses = () => {
-    setBuses({ results: [], loading: true, error: false, message: "" });
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 30000);
-    fetch(DataURLS.buses, { method: "GET", signal: controller.signal })
-      .then(r => r.json())
-      .then(res => {
-        clearTimeout(tid);
-        const list = Array.isArray(res) ? res : [];
-        setAllBuses(list);
-      })
-      .catch(err => {
-        clearTimeout(tid);
-        if (err.name === "AbortError") {
-          setBuses({ results: [], loading: false, error: true, message: "Request timed out. Please try again." });
-        } else {
-          setBuses({ results: [], loading: false, error: true, message: "Could not load buses. Check your connection." });
-        }
-      });
-  };
-
-  /// 
-  // Extract unique operator names from the bus list
-  const operatorOptions = Array.from(new Set(allBuses.map(bus => bus.name).filter(Boolean)));
-
-  // Toggle operator selection
-  const handleOperatorToggle = (operatorName) => {
-    setFilter(prev => {
-      const exists = prev.operators.includes(operatorName);
-      const updated = exists
-        ? prev.operators.filter(op => op !== operatorName)
-        : [...prev.operators, operatorName];
-      return { ...prev, operators: updated };
+  // Buses that match the route + date (before user filters).
+  const routeBuses = useMemo(() => {
+    const today = toISODay(new Date());
+    const day = date ? toISODay(date) : null;
+    return allBuses.filter((bus) => {
+      if (from && !matchesPlace(bus.boardingPoints, from)) return false;
+      if (to && !matchesPlace(bus.droppingPoints, to)) return false;
+      const busDay = bus.journeyDate ? String(bus.journeyDate).substring(0, 10) : null;
+      if (busDay && busDay < today) return false; // already departed
+      if (day && busDay && busDay !== day) return false;
+      return true;
     });
-  };
-  ///
+  }, [allBuses, from, to, date]);
 
-  const applyLocalFilter = (list) => {
-    let filtered = [...list];
-    const from = ticketInfo.pickupPoint || params?.pickupPoint || "";
-    const to = ticketInfo.destination || params?.destinationPoint || "";
+  const operators = useMemo(() => Array.from(new Set(routeBuses.map((b) => b.name).filter(Boolean))).sort(), [routeBuses]);
+  const types = useMemo(() => BUS_TYPES.filter((t) => routeBuses.some((b) => b.type === t)), [routeBuses]);
+  const priceCeiling = useMemo(() => {
+    const max = Math.max(0, ...routeBuses.map((b) => Number(b.fare) || 0));
+    return Math.max(500, Math.ceil(max / 100) * 100);
+  }, [routeBuses]);
+  const maxPrice = filter.maxPrice ?? priceCeiling;
 
-    // 1. Filter by ROUTE
-    if (from && from !== "all" && from !== "undefined") {
-      filtered = filtered.filter(bus =>
-        (bus.boardingPoints || []).some(p =>
-          p.toLowerCase().includes(from.toLowerCase()) ||
-          from.toLowerCase().includes(p.toLowerCase())
-        )
-      );
-    }
-    if (to && to !== "all" && to !== "undefined") {
-      filtered = filtered.filter(bus =>
-        (bus.droppingPoints || []).some(p =>
-          p.toLowerCase().includes(to.toLowerCase()) ||
-          to.toLowerCase().includes(p.toLowerCase())
-        )
-      );
-    }
+  const results = useMemo(() => {
+    const list = routeBuses.filter((bus) => {
+      if (filter.operators.length && !filter.operators.includes(bus.name)) return false;
+      if (filter.types.length && !filter.types.includes(bus.type)) return false;
+      if ((Number(bus.fare) || 0) > maxPrice) return false;
+      if (filter.slots.length) {
+        const mins = minutesFromTime(bus.departure_time);
+        if (!filter.slots.some((id) => inSlot(mins, TIME_SLOTS.find((s) => s.id === id)))) return false;
+      }
+      return true;
+    });
+    const depart = (b) => (b.journeyDate ? new Date(String(b.journeyDate).substring(0, 10)).getTime() : 0) + minutesFromTime(b.departure_time) * 60000;
+    return list.sort((a, b) => {
+      if (sort === 'price') return (Number(a.fare) || 0) - (Number(b.fare) || 0);
+      if (sort === 'seats') return seatsLeft(b) - seatsLeft(a);
+      return depart(a) - depart(b);
+    });
+  }, [routeBuses, filter, maxPrice, sort]);
 
-    // 2. Filter by DATE
-    const selectedDate = ticketInfo.date ||
-      (params?.date && params?.date !== "0" && params?.date !== "null"
-        ? new Date(Number(params?.date)) : null);
+  const toggle = (key, value) =>
+    setFilter((f) => ({ ...f, [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value] }));
+  const activeFilterCount = filter.operators.length + filter.types.length + filter.slots.length + (filter.maxPrice !== null && filter.maxPrice < priceCeiling ? 1 : 0);
 
-    if (selectedDate) {
-      const y = selectedDate.getFullYear();
-      const m = String(selectedDate.getMonth() + 1).padStart(2, "0");
-      const d = String(selectedDate.getDate()).padStart(2, "0");
-      const selectedStr = `${y}-${m}-${d}`;
+  const onSearch = ({ from: f, to: t, date: d }) =>
+    navigate(`/search/${encodeURIComponent(f)}/${encodeURIComponent(t)}/${d.getTime()}`);
 
-      filtered = filtered.filter(bus => {
-        if (!bus.journeyDate) return true;
-        const busDate = bus.journeyDate.toString().substring(0, 10);
-        return busDate === selectedStr;
-      });
-    }
-
-    // 3. Filter by OPERATORS (Multi-select)
-    if (filter.operators.length > 0) {
-      filtered = filtered.filter(bus => filter.operators.includes(bus.name));
-    }
-
-    // 4. Filter by bus type
-    if (filter.type) {
-      filtered = filtered.filter(bus => bus.type === filter.type);
-    }
-
-    // 5. Filter by max price
-    if (filter.price < 5000) {
-      filtered = filtered.filter(bus => (bus.fare || 0) <= filter.price);
-    }
-
-    // 6. Filter by seats
-    if (filter.seats) {
-      filtered = filtered.filter(bus => bus.numberOfSeats === filter.seats);
-    }
-
-  // Helper function to convert departure time strings ("01:00 PM", "13:00") into minutes
-  const getMinutesFromTime = (timeStr) => {
-    if (!timeStr) return 0;
-    const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)?/i);
-    if (!match) return 0;
-    let hours = parseInt(match[1], 10);
-    const minutes = parseInt(match[2], 10);
-    const ampm = match[3];
-    if (ampm) {
-      if (ampm.toUpperCase() === "PM" && hours < 12) hours += 12;
-      if (ampm.toUpperCase() === "AM" && hours === 12) hours = 0;
-    }
-    return hours * 60 + minutes;
+  const selectBus = (bus) => {
+    if (seatsLeft(bus) <= 0) return;
+    const pickup = from || bus.boardingPoints?.[0];
+    const drop = to || bus.droppingPoints?.[0];
+    if (!pickup || !drop) { toast.error('This bus has no route information yet. Please choose another.'); return; }
+    const travelDate = date?.getTime() || toDate(bus.journeyDate)?.getTime() || Date.now();
+    setCart({ ...EMPTY_CART, pickupPoint: pickup, destination: drop, date: travelDate, busSlug: bus.slug, bus: bus.name, fare: bus.fare, departureTime: bus.departure_time || '' });
+    navigate(`/select-seat/${bus.slug}/${encodeURIComponent(pickup)}/${encodeURIComponent(drop)}/${travelDate}`);
   };
 
-  // 7. Sort by Journey Date (Earliest First), then Departure Time (Earliest First)
-  filtered.sort((a, b) => {
-    // Tier 1: Journey Date
-    const dateA = a.journeyDate ? new Date(a.journeyDate).getTime() : 0;
-    const dateB = b.journeyDate ? new Date(b.journeyDate).getTime() : 0;
+  const filters = (
+    <div className="filters">
+      <div className="filters-head">
+        <h3>Filters</h3>
+        {activeFilterCount > 0 && (
+          <button className="link-btn" onClick={() => setFilter(EMPTY_FILTER)}>Clear all</button>
+        )}
+      </div>
 
-    if (dateA !== dateB) {
-      return dateA - dateB; // Soonest date comes first
-    }
+      <fieldset className="filter-group">
+        <legend>Departure time</legend>
+        <div className="slot-grid">
+          {TIME_SLOTS.map((s) => (
+            <button
+              type="button"
+              key={s.id}
+              className={`slot${filter.slots.includes(s.id) ? ' active' : ''}`}
+              onClick={() => toggle('slots', s.id)}
+              aria-pressed={filter.slots.includes(s.id)}
+            >
+              {s.icon}
+              <span>{s.label}</span>
+              <small>{s.hint}</small>
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
-    // Tier 2: Departure Time on the same date
-    const timeA = getMinutesFromTime(a.departure_time);
-    const timeB = getMinutesFromTime(b.departure_time);
+      <fieldset className="filter-group">
+        <legend>Max price <span className="legend-val">{formatKES(maxPrice)}</span></legend>
+        <input
+          type="range"
+          className="range"
+          min={100}
+          max={priceCeiling}
+          step={100}
+          value={maxPrice}
+          onChange={(e) => setFilter((f) => ({ ...f, maxPrice: Number(e.target.value) }))}
+          aria-label="Maximum price"
+          style={{ '--pct': `${((maxPrice - 100) / Math.max(1, priceCeiling - 100)) * 100}%` }}
+        />
+        <div className="range-labels"><span>KES 100</span><span>{formatKES(priceCeiling)}</span></div>
+      </fieldset>
 
-    return timeA - timeB; // Earliest time comes first
-  });
+      {operators.length > 0 && (
+        <fieldset className="filter-group">
+          <legend>Operators</legend>
+          {operators.map((op) => (
+            <label key={op} className="checkbox filter-check">
+              <input type="checkbox" checked={filter.operators.includes(op)} onChange={() => toggle('operators', op)} />
+              <span>{op}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
-  setBuses({ results: filtered, loading: false, error: false, message: "" });
-  };
-
-  const handleSearch = () => {
-    const from = ticketInfo.pickupPoint || params?.pickupPoint || "all";
-    const to = ticketInfo.destination || params?.destinationPoint || "all";
-    const date = ticketInfo.date ? ticketInfo.date.getTime() : Date.now();
-    navigate(`/search/${from}/${to}/${date}`);
-    fetchBuses();
-  };
-
-  const handleSelectSeat = (bus) => {
-    const from = ticketInfo.pickupPoint || params?.pickupPoint;
-    const to = ticketInfo.destination || params?.destinationPoint;
-    if (!from) { setToastMsg("Please select a pickup point."); return; }
-    if (!to) { setToastMsg("Please select a destination."); return; }
-    setCartContext(prev => ({
-      ...prev,
-      pickupPoint: from,
-      destination: to,
-      date: ticketInfo.date,
-      busSlug: bus.slug,
-      bus: bus.name,
-      fare: bus.fare,
-    }));
-    navigate(`/select-seat/${bus.slug}/${from}/${to}/${ticketInfo.date ? ticketInfo.date.getTime() : Date.now()}`);
-  };
-
-  const locOptions = locations.results.map(l => ({ value: l.name, label: l.name }));
-
-  const formatDate = (d) => {
-    if (!d || d === "null" || d === "0") return "";
-    try {
-      return new Date(Number(d)).toLocaleDateString("en-KE", {
-        weekday: "short", day: "numeric", month: "short", year: "numeric"
-      });
-    } catch { return ""; }
-  };
-
-  const getBusImage = (bus) => {
-    if (bus.image) {
-      return bus.image;
-    }
-    return `/images/buses/${bus.slug}.jpg`;
-  };
-
-  const from = ticketInfo.pickupPoint || (params?.pickupPoint !== "all" ? params?.pickupPoint : "");
-  const to = ticketInfo.destination || (params?.destinationPoint !== "all" ? params?.destinationPoint : "");
+      {types.length > 0 && (
+        <fieldset className="filter-group">
+          <legend>Bus class</legend>
+          <div className="chip-row">
+            {types.map((t) => (
+              <button type="button" key={t} className={`chip${filter.types.includes(t) ? ' active' : ''}`} onClick={() => toggle('types', t)} aria-pressed={filter.types.includes(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+    </div>
+  );
 
   return (
     <div className="search-page">
-      <Toast show={!!toastMsg} onClose={() => setToastMsg("")}
-        style={{ position: "fixed", top: 90, right: 16, zIndex: 9999, minWidth: 280 }}
-        delay={4000} autohide>
-        <Toast.Header style={{ background: "#dc2626", color: "white" }}><strong>⚠ Notice</strong></Toast.Header>
-        <Toast.Body>{toastMsg}</Toast.Body>
-      </Toast>
+      <PageHero
+        compact
+        eyebrow={date ? formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' }) : 'All upcoming departures'}
+        title={from && to ? <>{from} <FiArrowRight className="hero-arrow" /> {to}</> : 'Find your bus'}
+      />
 
-      {/* Hero */}
-      <div className="search-hero">
-        <div className="search-hero-inner">
-          <h2 className="search-hero-title">
-            {from && to
-              ? <><span>{from}</span> <FiNavigation2 size={18} /> <span>{to}</span></>
-              : "Search Buses"}
-          </h2>
-          {formatDate(params?.date) && (
-            <p className="search-hero-sub">📅 {formatDate(params.date)}</p>
-          )}
+      <div className="container-x">
+        <div className="search-bar card">
+          <SearchForm
+            key={`${from}|${to}|${params.date}`}
+            variant="bar"
+            initial={{ from, to, date }}
+            onSubmit={onSearch}
+            onError={toast.error}
+            submitLabel="Search"
+          />
         </div>
-      </div>
 
-      {/* Search strip */}
-      <div className="search-bar-strip">
-        <div className="search-bar-strip-inner">
-          <div className="sbs-field">
-            <FiNavigation2 size={14} className="sbs-icon" />
-            <Select
-              options={locOptions}
-              placeholder={ticketInfo.pickupPoint || "From"}
-              className="sbs-select"
-              styles={selectStyles}
-              menuPortalTarget={document.body}
-              menuPosition="fixed"
-              onChange={e => setTicketInfo({ ...ticketInfo, pickupPoint: e.value })}
-            />
-          </div>
-          <div className="sbs-divider" />
-          <div className="sbs-field">
-            <FiMapPin size={14} className="sbs-icon" />
-            <Select
-              options={locOptions}
-              placeholder={ticketInfo.destination || "To"}
-              className="sbs-select"
-              styles={selectStyles}
-              menuPortalTarget={document.body}
-              menuPosition="fixed"
-              onChange={e => setTicketInfo({ ...ticketInfo, destination: e.value })}
-            />
-          </div>
-          <div className="sbs-divider" />
-          <div className="sbs-field" style={{ minWidth: 180 }}>
-            <FiCalendar size={14} className="sbs-icon" />
-            <DatePicker
-              wrapperClassName="sbs-date"
-              placeholderText="Travel date"
-              selected={ticketInfo.date}
-              minDate={new Date()}
-              onChange={date => setTicketInfo({ ...ticketInfo, date })}
-              className="sbs-date-input"
-            />
-          </div>
-          <button className="sbs-search-btn" onClick={handleSearch}>
-            <FiSearch size={16} /> Search
-          </button>
-          <button className="sbs-filter-btn" onClick={() => setShowFilter(!showFilter)}>
-            <FiFilter size={16} /> Filters
-          </button>
-        </div>
-      </div>
+        <div className="search-layout">
+          <aside className="filters-side" aria-label="Filters">{filters}</aside>
 
-      {/* Body */}
-      <div className="search-body">
-        {/* Sidebar */}
-        <aside className={`search-filters-sidebar${showFilter ? " open" : ""}`}>
-          <div className="filters-head">
-            <strong>Filters</strong>
-            <button onClick={() => setFilter({ type: null, price: 5000, seats: null, operators: [] })}>Reset</button>
-          </div>
-          {/* OPERATORS FILTER */}
-          <div className="filter-group">
-            <label className="filter-group-label">Operators</label>
-            {operatorOptions.length === 0 ? (
-              <small style={{ color: "#94a3b8" }}>No operators found</small>
-            ) : (
-              operatorOptions.map(op => (
-                <div key={op} className="filter-check" onClick={() => handleOperatorToggle(op)}>
-                  <FormCheck readOnly checked={filter.operators.includes(op)} /> <span>{op}</span>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="filter-group">
-            <label className="filter-group-label">Bus Type</label>
-            {busTypes.map(t => (
-              <div key={t} className="filter-check"
-                onClick={() => setFilter({ ...filter, type: filter.type === t ? null : t })}>
-                <FormCheck readOnly checked={filter.type === t} /> <span>{t}</span>
-              </div>
-            ))}
-          </div>
-          <div className="filter-group">
-            <label className="filter-group-label">Max Price: Ksh {filter.price.toLocaleString()}</label>
-            <input type="range" min={100} max={5000} step={100} value={filter.price}
-              onChange={e => setFilter({ ...filter, price: Number(e.target.value) })}
-              className="price-slider" />
-            <div className="price-range-labels"><span>100</span><span>5,000</span></div>
-          </div>
-          <div className="filter-group">
-            <label className="filter-group-label">Number of Seats</label>
-            <div className="seat-chips">
-              {seatOptions.map(s => (
-                <button key={s}
-                  className={`seat-chip${filter.seats === s ? " active" : ""}`}
-                  onClick={() => setFilter({ ...filter, seats: filter.seats === s ? null : s })}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
-        </aside>
-
-        {/* Results */}
-        <main className="search-results-area">
-          <div className="results-header">
-            <span className="results-count">
-              {buses.loading
-                ? "Searching..."
-                : `${buses.results.length} bus${buses.results.length !== 1 ? "es" : ""} found`}
-              {from && to && !buses.loading && (
-                <span className="route-filter-badge">
-                  {from} → {to}
-                </span>
-              )}
-            </span>
-            <button className="results-refresh" onClick={fetchBuses} disabled={buses.loading}>
-              <FiRefreshCw size={14} /> Refresh
-            </button>
-          </div>
-
-          {buses.loading ? (
-            <div className="search-loading">
-              <div style={{ width: 160, height: 160 }}>
-                <Lottie loop animationData={require("../../assets/lottie_animations/progress1.json")} />
-              </div>
-              <p>Finding available buses...</p>
-              <small style={{ color: "#94a3b8", marginTop: -8 }}>
-                This may take a moment if the server just started
-              </small>
-            </div>
-          ) : buses.error ? (
-            <div className="search-error">
-              <FiAlertCircle size={48} color="#fca5a5" />
-              <h4>Could Not Load Buses</h4>
-              <p>{buses.message}</p>
-              <button onClick={fetchBuses}><FiRefreshCw size={14} /> Try Again</button>
-            </div>
-          ) : buses.results.length === 0 ? (
-            <div className="search-empty">
-              <div style={{ width: 140, height: 140 }}>
-                <Lottie loop={false} animationData={require("../../assets/lottie_animations/empty.json")} />
-              </div>
-              <h4 Mafia>No Buses Found</h4>
-              <p>
-                {from && to
-                  ? `No buses on ${from} → ${to} for the selected date. Try a different date or route.`
-                  : "Try adjusting your filters or searching a different route."}
+          <section className="results" aria-live="polite" aria-busy={status.loading}>
+            <div className="results-toolbar">
+              <p className="results-count">
+                {status.loading ? 'Searching…' : <><strong>{results.length}</strong> {results.length === 1 ? 'bus' : 'buses'} available</>}
               </p>
-              <button onClick={() => {
-                setFilter({ type: null, price: 5000, seats: null, operators: [] });
-                fetchBuses();
-              }}>
-                Clear Filters &amp; Reload
-              </button>
+              <div className="toolbar-actions">
+                <button className="btn btn-outline btn-sm filters-toggle" onClick={() => setDrawerOpen(true)}>
+                  <FiFilter size={15} /> Filters{activeFilterCount > 0 && <span className="count-dot">{activeFilterCount}</span>}
+                </button>
+                <label className="sort">
+                  <span className="visually-hidden">Sort by</span>
+                  <select className="select select-sm" value={sort} onChange={(e) => setSort(e.target.value)}>
+                    {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </label>
+              </div>
             </div>
-          ) : (
-            <div className="bus-cards">
-              {buses.results.map((bus, i) => (
-                <div className="bus-card" key={i}>
-                  <div className="bus-card-img">
-                    <img
-                      src={getBusImage(bus)}
-                      alt={bus.name}
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = "/images/buses/default-bus.jpg";
-                      }}
-                    />
-                    {bus.type && <span className="bus-type-badge">{bus.type}</span>}
-                    {bus.departure_time && (
-                      <span className="bus-departure-badge">
-                        <FiClock size={11} /> {bus.departure_time}
-                      </span>
-                    )}
-                  </div>
-                  <div className="bus-card-info">
-                    <h3 className="bus-card-name">{bus.name}</h3>
-                    {bus.departure_time && (
-                      <div className="bus-departure-time">
-                        <FiClock size={14} />
-                        <span>Departs at <strong>{bus.departure_time}</strong></span>
-                      </div>
-                    )}
-                    <div className="bus-card-route">
-                      <span className="route-from">
-                        <FiNavigation2 size={13} /> {(bus.boardingPoints || []).join(", ") || "—"}
-                      </span>
-                      <span className="route-arrow">→</span>
-                      <span className="route-to">
-                        <FiMapPin size={13} /> {(bus.droppingPoints || []).join(", ") || "—"}
-                      </span>
+
+            {status.loading ? (
+              <div className="bus-list">
+                {[0, 1, 2].map((i) => (
+                  <div className="bus-card skeleton-card" key={i}>
+                    <div className="skeleton sk-img" />
+                    <div className="sk-body">
+                      <div className="skeleton" style={{ width: '45%', height: 20 }} />
+                      <div className="skeleton" style={{ width: '70%', height: 14 }} />
+                      <div className="skeleton" style={{ width: '55%', height: 14 }} />
                     </div>
-                    {bus.features?.length > 0 && (
-                      <div className="bus-card-features">
-                        {bus.features.slice(0, 4).map((f, fi) => (
-                          <span key={fi} className="feature-tag">{f}</span>
-                        ))}
-                      </div>
-                    )}
-                    {bus.journeyDate && (
-                      <div className="bus-card-date">
-                        <FiCalendar size={12} /> {bus.journeyDate.toString().substring(0, 10)}
-                      </div>
-                    )}
+                    <div className="sk-side"><div className="skeleton" style={{ width: 110, height: 26 }} /><div className="skeleton" style={{ width: 130, height: 44, borderRadius: 10 }} /></div>
                   </div>
-                  <div className="bus-card-right">
-                    <div className="bus-card-fare">
-                      <span className="fare-label">From</span>
-                      <span className="fare-amount">Ksh {Number(bus.fare || 0).toLocaleString()}</span>
-                      <span className="fare-seats">
-                        {(bus.seatsAvailable || bus.numberOfSeats || 0)} seats available
-                      </span>
-                    </div>
-                    <button className="select-seat-btn" onClick={() => handleSelectSeat(bus)}>
-                      Select Seat →
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </main>
+                ))}
+              </div>
+            ) : status.error ? (
+              <div className="card">
+                <EmptyState
+                  tone="danger"
+                  icon={<FiAlertCircle size={28} />}
+                  title="We couldn’t load buses"
+                  description={status.error}
+                  action={<button className="btn btn-primary" onClick={fetchBuses}><FiRefreshCw size={16} /> Try again</button>}
+                />
+              </div>
+            ) : results.length === 0 ? (
+              <div className="card">
+                <EmptyState
+                  icon={<FiSearch size={26} />}
+                  title={activeFilterCount ? 'No buses match your filters' : 'No buses on this route yet'}
+                  description={
+                    activeFilterCount
+                      ? 'Try widening your filters to see more departures.'
+                      : from && to
+                        ? `We couldn't find departures from ${from} to ${to}${date ? ` on ${formatDate(date)}` : ''}. Try another date.`
+                        : 'There are no upcoming departures right now. Please check back soon.'
+                  }
+                  action={activeFilterCount
+                    ? <button className="btn btn-primary" onClick={() => setFilter(EMPTY_FILTER)}>Clear filters</button>
+                    : <button className="btn btn-outline" onClick={() => navigate('/tickets')}>See all departures</button>}
+                />
+              </div>
+            ) : (
+              <div className="bus-list">
+                {results.map((bus) => {
+                  const left = seatsLeft(bus);
+                  const soldOut = left <= 0;
+                  return (
+                    <article className={`bus-card${soldOut ? ' is-soldout' : ''}`} key={bus._id || bus.slug}>
+                      <div className="bus-img">
+                        <img
+                          src={busImage(bus)}
+                          alt=""
+                          loading="lazy"
+                          onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/buses/default-bus.jpg'; }}
+                        />
+                        {bus.type && <span className="badge badge-dark bus-type">{bus.type}</span>}
+                      </div>
+
+                      <div className="bus-body">
+                        <div className="bus-title">
+                          <h3>{bus.name}</h3>
+                          {bus.busNumber && <span className="plate">{bus.busNumber}</span>}
+                        </div>
+
+                        <div className="bus-timeline">
+                          <div className="tl-point">
+                            <span className="tl-time">{bus.departure_time || '—'}</span>
+                            <span className="tl-place"><FiNavigation size={12} /> {(bus.boardingPoints || []).join(', ') || '—'}</span>
+                          </div>
+                          <div className="tl-track" aria-hidden="true"><span /></div>
+                          <div className="tl-point end">
+                            <span className="tl-time"><FiMapPin size={14} /></span>
+                            <span className="tl-place">{(bus.droppingPoints || []).join(', ') || '—'}</span>
+                          </div>
+                        </div>
+
+                        <div className="bus-meta">
+                          {bus.journeyDate && <span><FiCalendar size={13} /> {formatDate(String(bus.journeyDate).substring(0, 10))}</span>}
+                          {bus.departure_time && <span><FiClock size={13} /> Departs {bus.departure_time}</span>}
+                        </div>
+
+                        {bus.features?.length > 0 && (
+                          <div className="bus-features">
+                            {bus.features.slice(0, 4).map((f) => <span key={f} className="feature-chip">{f}</span>)}
+                            {bus.features.length > 4 && <span className="feature-chip more">+{bus.features.length - 4}</span>}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="bus-side">
+                        <div className="fare">
+                          <span className="fare-amt">{formatKES(bus.fare)}</span>
+                          <span className="fare-sub">per seat</span>
+                        </div>
+                        <span className={`seats-left${soldOut ? ' none' : left <= 5 ? ' low' : ''}`}>
+                          {soldOut ? 'Sold out' : left <= 5 ? `Only ${left} seat${left === 1 ? '' : 's'} left` : `${left} seats available`}
+                        </span>
+                        <button className="btn btn-primary select-btn" onClick={() => selectBus(bus)} disabled={soldOut}>
+                          {soldOut ? 'Unavailable' : <>Choose seats <FiArrowRight size={16} /></>}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* Mobile filter drawer */}
+      <div className={`filter-overlay${drawerOpen ? ' open' : ''}`} onClick={() => setDrawerOpen(false)} aria-hidden="true" />
+      <div className={`filter-drawer${drawerOpen ? ' open' : ''}`} role="dialog" aria-modal="true" aria-label="Filters" aria-hidden={!drawerOpen}>
+        <div className="drawer-handle" />
+        <button className="drawer-x" onClick={() => setDrawerOpen(false)} aria-label="Close filters"><FiX size={20} /></button>
+        <div className="drawer-scroll">{filters}</div>
+        <div className="drawer-foot">
+          <button className="btn btn-primary btn-block" onClick={() => setDrawerOpen(false)}>
+            Show {results.length} {results.length === 1 ? 'bus' : 'buses'}
+          </button>
+        </div>
       </div>
     </div>
   );

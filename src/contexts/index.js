@@ -1,12 +1,4 @@
-import { UserContext } from "./UserContext";
-import { ThemeContext } from "./ThemeContext";
-import { CartContext } from "./CartContext";
-import { SelectedSeatsContext } from "./SelectedSeatsContext";
-import { HeaderFooterContext } from "./HeaderFooterContext";
-export{
-    UserContext,
-    ThemeContext,
-    CartContext,
-    SelectedSeatsContext,
-    HeaderFooterContext,
-}
+import { UserContext } from './UserContext';
+import { CartContext } from './CartContext';
+
+export { UserContext, CartContext };
