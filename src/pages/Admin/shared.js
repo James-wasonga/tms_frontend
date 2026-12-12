@@ -95,8 +95,10 @@ export const useAdminData = (url, { pick = (d) => d } = {}) => {
     const res = await api(url);
     if (res.ok) setState({ loading: false, error: '', data: pickRef.current(res.data) });
     else if (res.status !== 401) {
-      // A 404 "Not found" here means the server is running an older backend without the console API.
-      const outdated = res.status === 404 && /^not found$/i.test(String(res.error || '').trim());
+      // These replies mean the server is running an older backend without the console API.
+      const msg = String(res.error || '').trim();
+      // Older backends answer /api/bus/mine as if "mine" were a bus name.
+      const outdated = (res.status === 404 && /^not found$/i.test(msg)) || (/\/api\/bus\/mine$/.test(url) && /^bus not found$/i.test(msg));
       const error = outdated
         ? 'The server is running an older version of the MoveLink backend that doesn’t have this console feature yet. Deploy the latest backend, then try again.'
         : res.error;
