@@ -4,7 +4,7 @@ import { FiAlertCircle, FiArrowRight, FiCalendar, FiClock, FiFilter, FiMapPin, F
 import SearchForm from '../../components/SearchForm';
 import { EmptyState, PageHero, useToast } from '../../components/ui';
 import { CartContext } from '../../contexts';
-import { DataURLS } from '../../utils/DataURLS';
+import { BASEURL, DataURLS } from '../../utils/DataURLS';
 import { request } from '../../utils/api';
 import { formatDate, formatKES, minutesFromTime, toDate, toISODay } from '../../utils/format';
 import { EMPTY_CART } from '../../utils/storage';
@@ -38,7 +38,12 @@ const seatsLeft = (bus) => {
   const taken = new Set([...(bus.bookedSeat || []), ...(bus.soldSeat || [])].map(String)).size;
   return total ? Math.max(0, total - taken) : Number(bus.seatsAvailable) || 0;
 };
-const busImage = (bus) => bus.image || `/images/buses/${bus.slug}.jpg`;
+// Operator uploads are served by the backend; other images are paths in this app.
+const busImage = (bus) => {
+  if (!bus.image) return `/images/buses/${bus.slug}.jpg`;
+  if (/^https?:\/\//.test(bus.image) || bus.image.startsWith('/')) return bus.image;
+  return `${BASEURL}/${bus.image}`;
+};
 
 const Search = () => {
   const params = useParams();
