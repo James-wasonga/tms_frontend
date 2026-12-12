@@ -6,11 +6,12 @@ import { UserContext } from '../../contexts';
 import { EmptyState, Spinner, useToast } from '../../components/ui';
 import { DataURLS } from '../../utils/DataURLS';
 import { request } from '../../utils/api';
-import { formatDate, formatKES, seatLabels, toDate } from '../../utils/format';
+import { formatDate, formatKES, toDate } from '../../utils/format';
 import { storage } from '../../utils/storage';
 import { SITE } from '../../config/site';
 import usePageTitle from '../../hooks/usePageTitle';
 import { ticketNumber } from '../Ticket';
+import { toTicket } from '../../utils/ticket';
 import { passwordProblem } from '../Auth/AuthLayout';
 import './profile.css';
 
@@ -78,35 +79,6 @@ const Profile = () => {
 };
 
 /* ── Trips ─────────────────────────────────────────────── */
-// Builds the ticket shown on the ticket page from a booking returned by the
-// server, filling gaps from the copy saved on this device at checkout.
-const toTicket = (b, extra = {}) => {
-  const seats = Array.isArray(b.seats) && b.seats.length ? b.seats : null;
-  const fromServer = Array.isArray(b.passengersInfo) && b.passengersInfo.length
-    ? b.passengersInfo.map((p) => ({ seat: Number(p.seat) + 1, name: p.name || '', id: p.idNumber || '' }))
-    : null;
-  const seatsInfo = fromServer || extra.seatsInfo
-    || (seats ? seats.map((s) => ({ seat: s + 1, name: '', id: '' })) : seatLabels(b.seatNumber).map((s) => ({ seat: s, name: '', id: '' })));
-  const total = Number(b.amount || b.price || extra.total || 0);
-  return {
-    ...extra,
-    id: b._id || b.id || extra.id,
-    reference: b.paymentRef || extra.reference,
-    receipt: b.mpesaReceipt,
-    createdAt: b.createdAt || extra.createdAt,
-    pickupPoint: b.from || extra.pickupPoint || b.boardingPoints || '',
-    destination: b.to || extra.destination || '',
-    date: b.travelDate || extra.date || b.bus?.journeyDate,
-    bus: b.busName || b.bus?.name || extra.bus || '',
-    departureTime: b.departureTime || b.bus?.departure_time || extra.departureTime || '',
-    fare: Number(b.bus?.fare || extra.fare || (seatsInfo.length ? total / seatsInfo.length : 0)),
-    total,
-    seatsInfo,
-    bookedBy: extra.bookedBy || seatsInfo[0]?.name || '',
-    paymentType: 'M-Pesa',
-  };
-};
-
 const Trips = ({ token, onUnauthorized }) => {
   const navigate = useNavigate();
   const [state, setState] = useState({ loading: true, error: '', list: [] });
@@ -150,7 +122,9 @@ const Trips = ({ token, onUnauthorized }) => {
           createdAt: toDate(b.createdAt),
           seats: ticket.seatsInfo.map((s) => s.seat),
           amount: ticket.total,
-          upcoming: date ? date >= today : true,
+          cancelled: b.status === 'cancelled',
+          refund: b.refundStatus,
+          upcoming: b.status !== 'cancelled' && (date ? date >= today : true),
         };
       })
       .sort((a, c) => (c.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
@@ -189,9 +163,13 @@ const Trips = ({ token, onUnauthorized }) => {
       </div>
       <div className="trip-side">
         <strong>{formatKES(t.amount)}</strong>
-        <span className={`badge ${t.upcoming ? 'badge-brand' : ''}`}>{t.upcoming ? 'Upcoming' : 'Completed'}</span>
+        {t.cancelled ? (
+          <span className="badge badge-danger">{t.refund === 'refunded' ? 'Cancelled · refunded' : t.refund === 'pending' ? 'Cancelled · refund on the way' : 'Cancelled'}</span>
+        ) : (
+          <span className={`badge ${t.upcoming ? 'badge-brand' : ''}`}>{t.upcoming ? 'Upcoming' : 'Completed'}</span>
+        )}
         <div className="trip-actions">
-          {t.ticket.seatsInfo.length > 0 && <button className="btn btn-outline btn-sm" onClick={() => openTicket(t)}>View ticket</button>}
+          {!t.cancelled && t.ticket.seatsInfo.length > 0 && <button className="btn btn-outline btn-sm" onClick={() => openTicket(t)}>View ticket</button>}
           {t.upcoming && <a className="btn btn-ghost btn-sm" href={cancelHref(t)}>Request cancellation</a>}
         </div>
       </div>
@@ -227,7 +205,7 @@ const Trips = ({ token, onUnauthorized }) => {
       ) : (
         <>
           {upcoming.length > 0 && <div className="trip-group"><h4>Upcoming</h4><div className="trip-list">{upcoming.map(card)}</div></div>}
-          {past.length > 0 && <div className="trip-group"><h4>Past trips</h4><div className="trip-list">{past.map(card)}</div></div>}
+          {past.length > 0 && <div className="trip-group"><h4>{past.some((t) => t.cancelled) ? 'Past & cancelled trips' : 'Past trips'}</h4><div className="trip-list">{past.map(card)}</div></div>}
           <p className="trips-help"><FiHelpCircle size={14} /> Need help with a booking? Call <a href={SITE.phoneHref}>{SITE.phone}</a> or read our <Link to="/refund-policy">refund policy</Link>.</p>
         </>
       )}
