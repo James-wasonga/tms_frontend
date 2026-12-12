@@ -150,7 +150,7 @@ const MPesaPayment = () => {
     const res = await request(DataURLS.mpesaSTK, {
       method: 'POST',
       token,
-      body: { phone: formatted, amount: total, busName: cart.bus, from: cart.pickupPoint, to: cart.destination },
+      body: { phone: formatted, amount: total, busSlug: cart.busSlug, seats: cart.seats, from: cart.pickupPoint, to: cart.destination },
     });
     if (!mounted.current) return;
 

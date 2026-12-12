@@ -78,6 +78,35 @@ const Profile = () => {
 };
 
 /* ── Trips ─────────────────────────────────────────────── */
+// Builds the ticket shown on the ticket page from a booking returned by the
+// server, filling gaps from the copy saved on this device at checkout.
+const toTicket = (b, extra = {}) => {
+  const seats = Array.isArray(b.seats) && b.seats.length ? b.seats : null;
+  const fromServer = Array.isArray(b.passengersInfo) && b.passengersInfo.length
+    ? b.passengersInfo.map((p) => ({ seat: Number(p.seat) + 1, name: p.name || '', id: p.idNumber || '' }))
+    : null;
+  const seatsInfo = fromServer || extra.seatsInfo
+    || (seats ? seats.map((s) => ({ seat: s + 1, name: '', id: '' })) : seatLabels(b.seatNumber).map((s) => ({ seat: s, name: '', id: '' })));
+  const total = Number(b.amount || b.price || extra.total || 0);
+  return {
+    ...extra,
+    id: b._id || b.id || extra.id,
+    reference: b.paymentRef || extra.reference,
+    receipt: b.mpesaReceipt,
+    createdAt: b.createdAt || extra.createdAt,
+    pickupPoint: b.from || extra.pickupPoint || b.boardingPoints || '',
+    destination: b.to || extra.destination || '',
+    date: b.travelDate || extra.date || b.bus?.journeyDate,
+    bus: b.busName || b.bus?.name || extra.bus || '',
+    departureTime: b.departureTime || b.bus?.departure_time || extra.departureTime || '',
+    fare: Number(b.bus?.fare || extra.fare || (seatsInfo.length ? total / seatsInfo.length : 0)),
+    total,
+    seatsInfo,
+    bookedBy: extra.bookedBy || seatsInfo[0]?.name || '',
+    paymentType: 'M-Pesa',
+  };
+};
+
 const Trips = ({ token, onUnauthorized }) => {
   const navigate = useNavigate();
   const [state, setState] = useState({ loading: true, error: '', list: [] });
@@ -108,18 +137,19 @@ const Trips = ({ token, onUnauthorized }) => {
       .map((b) => {
         const id = b._id || b.id;
         const extra = local[id] || {};
-        const date = toDate(extra.date || b.date || b.journeyDate);
+        const date = toDate(b.travelDate || extra.date || b.date || b.bus?.journeyDate);
+        const ticket = toTicket(b, extra);
         return {
           id,
           raw: b,
-          extra,
-          from: extra.pickupPoint || b.from || b.boardingPoints || '',
-          to: extra.destination || b.to || '',
-          bus: extra.bus || b.bus?.name || '',
+          ticket,
+          from: ticket.pickupPoint,
+          to: ticket.destination,
+          bus: ticket.bus,
           date,
           createdAt: toDate(b.createdAt),
-          seats: extra.seatsInfo?.map((s) => s.seat) || seatLabels(b.seatNumber),
-          amount: Number(b.price || b.amount || extra.total || 0),
+          seats: ticket.seatsInfo.map((s) => s.seat),
+          amount: ticket.total,
           upcoming: date ? date >= today : true,
         };
       })
@@ -129,10 +159,7 @@ const Trips = ({ token, onUnauthorized }) => {
   const upcoming = trips.filter((t) => t.upcoming);
   const past = trips.filter((t) => !t.upcoming);
 
-  const openTicket = (t) => {
-    if (!t.extra?.id) return;
-    navigate('/ticket-confirmation', { state: { booking: t.extra } });
-  };
+  const openTicket = (t) => navigate('/ticket-confirmation', { state: { booking: t.ticket } });
 
   const cancelHref = (t) =>
     `${SITE.emailHref}?subject=${encodeURIComponent(`Cancellation request ${ticketNumber(t.id)}`)}&body=${encodeURIComponent(
@@ -164,7 +191,7 @@ const Trips = ({ token, onUnauthorized }) => {
         <strong>{formatKES(t.amount)}</strong>
         <span className={`badge ${t.upcoming ? 'badge-brand' : ''}`}>{t.upcoming ? 'Upcoming' : 'Completed'}</span>
         <div className="trip-actions">
-          {t.extra?.id && <button className="btn btn-outline btn-sm" onClick={() => openTicket(t)}>View ticket</button>}
+          {t.ticket.seatsInfo.length > 0 && <button className="btn btn-outline btn-sm" onClick={() => openTicket(t)}>View ticket</button>}
           {t.upcoming && <a className="btn btn-ghost btn-sm" href={cancelHref(t)}>Request cancellation</a>}
         </div>
       </div>
