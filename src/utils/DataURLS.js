@@ -19,6 +19,8 @@ export const DataURLS = {
   // Auth - Owner/Admin
   ownerSignUp: `${BASEURL}/api/auth-owner/signup`,
   ownerSignIn: `${BASEURL}/api/auth-owner/signin`,
+  ownerForgotPassword: `${BASEURL}/api/auth-owner/forgot-password`,
+  ownerResetPassword: `${BASEURL}/api/auth-owner/reset-password`,
 
   // Buses
   buses: `${BASEURL}/api/bus`,

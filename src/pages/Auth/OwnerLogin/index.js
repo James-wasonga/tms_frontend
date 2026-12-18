@@ -51,7 +51,11 @@ const OwnerLogin = () => {
           onChange={(e) => setForm({ ...form, email: e.target.value })} autoFocus />
         <PasswordField id="op-password" label="Password" icon={<FiLock size={16} />} autoComplete="current-password" value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading} style={{ marginTop: 8 }}>
+        <div className="auth-row">
+          <span />
+          <Link to="/owner-forgot-password">Forgot password?</Link>
+        </div>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
           {loading ? <><Spinner /> Signing in…</> : 'Sign in to console'}
         </button>
       </form>

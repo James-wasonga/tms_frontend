@@ -7,7 +7,9 @@ import { request } from '../../../utils/api';
 import usePageTitle from '../../../hooks/usePageTitle';
 import { AuthLayout, Field } from '../AuthLayout';
 
-const ForgotPassword = () => {
+const ForgotPassword = ({ operator = false }) => {
+  const signIn = operator ? '/owner-login' : '/login';
+  const photo = operator ? 'coach' : 'road';
   usePageTitle('Reset password');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -19,22 +21,21 @@ const ForgotPassword = () => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('Enter a valid email address.');
     setError('');
     setLoading(true);
-    const res = await request(DataURLS.userForgotPassword, { method: 'PUT', body: { email: email.trim() } });
+    const res = await request(operator ? DataURLS.ownerForgotPassword : DataURLS.userForgotPassword, { method: 'PUT', body: { email: email.trim() } });
     setLoading(false);
-    // Don't reveal whether an account exists; only surface connection problems.
-    if (!res.ok && res.status === 0) return setError(res.error);
+    if (!res.ok) return setError(res.error);
     setSent(true);
     return undefined;
   };
 
   if (sent) {
     return (
-      <AuthLayout>
+      <AuthLayout photo={photo}>
         <div className="auth-done">
           <div className="done-icon"><FiSend size={26} /></div>
           <h1>Check your inbox</h1>
           <p>If an account exists for <strong>{email}</strong>, we’ve sent a link to reset your password. It may take a minute to arrive — check your spam folder too.</p>
-          <Link to="/login" className="btn btn-primary btn-block">Back to sign in</Link>
+          <Link to={signIn} className="btn btn-primary btn-block">Back to sign in</Link>
           <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => setSent(false)}>Use a different email</button>
         </div>
       </AuthLayout>
@@ -43,9 +44,10 @@ const ForgotPassword = () => {
 
   return (
     <AuthLayout
+      photo={photo}
       title="Forgot your password?"
       subtitle="We’ll email you a link to reset it."
-      footer={<>Remembered it? <Link to="/login">Sign in</Link></>}
+      footer={<>Remembered it? <Link to={signIn}>Sign in</Link><br />{operator ? <>Travelling? <Link to="/forgot-password">Reset a passenger password</Link></> : <>Bus operator? <Link to="/owner-forgot-password">Reset an operator password</Link></>}</>}
     >
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}
       <form onSubmit={submit} noValidate>

@@ -21,7 +21,7 @@ import NotFound from './pages/NotFound';
 import TicketConfirmation from './pages/Ticket';
 
 // Full-screen pages that render without the site header, footer and bottom nav.
-const CHROMELESS = ['/login', '/register', '/forgot-password', '/reset-password', '/owner-login', '/owner-register', '/admin'];
+const CHROMELESS = ['/login', '/register', '/forgot-password', '/reset-password', '/owner-forgot-password', '/owner-reset-password', '/owner-login', '/owner-register', '/admin'];
 const OPERATOR_ROLES = ['owner', 'admin', 'superadmin'];
 
 const AutoLogoutWatcher = () => {
@@ -84,6 +84,8 @@ const Shell = () => {
           <Route path="/register" element={<Auth.RegisterPage />} />
           <Route path="/forgot-password" element={<Auth.ForgotPassword />} />
           <Route path="/reset-password/:token" element={<Auth.ResetPassword />} />
+          <Route path="/owner-forgot-password" element={<Auth.ForgotPassword operator />} />
+          <Route path="/owner-reset-password/:token" element={<Auth.ResetPassword operator />} />
           <Route path="/owner-login" element={<Auth.OwnerLogin />} />
           <Route path="/owner-register" element={<Auth.OwnerRegister />} />
 
