@@ -41,11 +41,12 @@ const OwnerLogin = () => {
       title="Operator sign in"
       subtitle="Manage your fleet, routes and departures."
       aside={{
+        photo: 'coach',
         title: 'Fill more seats, with less effort.',
         text: 'List departures in minutes and let passengers book and pay online.',
         points: ['Publish buses and schedules', 'Live seat inventory', 'Payments via M-Pesa'],
       }}
-      footer={<>New operator? <Link to="/owner-register">Apply for an account</Link> · Travelling? <Link to="/login">Passenger sign in</Link></>}
+      footer={<>New operator? <Link to="/owner-register">Apply for an account</Link><br />Travelling? <Link to="/login">Passenger sign in</Link></>}
     >
       <span className="badge badge-dark auth-badge"><FiShield size={12} /> Operators & admins only</span>
       {location.state?.notice && <div className="alert alert-info"><FiInfo size={16} /> {location.state.notice}</div>}

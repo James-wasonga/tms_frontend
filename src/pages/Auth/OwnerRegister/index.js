@@ -60,6 +60,7 @@ const OwnerRegister = () => {
       title="Become an operator"
       subtitle="Sell seats on your buses through MoveLink."
       aside={{
+        photo: 'coach',
         title: 'Reach passengers across Kenya.',
         text: 'Apply in a minute. Our team checks every operator before their buses go live, so passengers can book with confidence.',
         points: ['Publish departures and fares', 'Live seat map and passenger lists', 'M-Pesa payments and counter sales'],
