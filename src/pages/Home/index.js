@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FiArrowRight, FiSearch, FiGrid, FiSmartphone, FiShield, FiClock, FiMapPin,
-  FiWifi, FiZap, FiHeadphones, FiCheckCircle, FiNavigation,
+  FiWifi, FiZap, FiHeadphones, FiCheckCircle, FiNavigation, FiChevronDown,
 } from 'react-icons/fi';
 import { FaTicket } from 'react-icons/fa6';
 import SearchForm from '../../components/SearchForm';
@@ -12,11 +12,14 @@ import useLocations from '../../hooks/useLocations';
 import { SITE } from '../../config/site';
 import './index.css';
 
+// Names must match the towns in the database; the cards drop the "CBD".
 const POPULAR_ROUTES = [
-  ['Nairobi', 'Mombasa'], ['Nairobi', 'Kisumu'], ['Nairobi', 'Eldoret'],
-  ['Mombasa', 'Nairobi'], ['Nairobi', 'Nakuru'], ['Kisumu', 'Nairobi'],
-  ['Nairobi', 'Malindi'], ['Nairobi', 'Kakamega'],
+  ['Nairobi CBD', 'Mombasa CBD'], ['Nairobi CBD', 'Kisumu'], ['Nairobi CBD', 'Eldoret'],
+  ['Mombasa CBD', 'Nairobi CBD'], ['Nairobi CBD', 'Nakuru'], ['Kisumu', 'Nairobi CBD'],
+  ['Nairobi CBD', 'Malindi'], ['Nairobi CBD', 'Kakamega'],
 ];
+
+const shortTown = (name) => name.replace(/ CBD$/, '');
 
 const steps = [
   { icon: <FiSearch size={20} />, title: 'Search your route', desc: 'Pick where you’re leaving from, where you’re going and when. We list every available departure.' },
@@ -59,11 +62,11 @@ const Home = () => {
           <div className="hero-copy">
             <span className="hero-pill"><span className="pulse" /> Live seat availability across Kenya</span>
             <h1>
-              Intercity travel,<br />
-              <span className="grad">booked in seconds.</span>
+              Travel across Kenya,{' '}
+              <span className="grad">booked in minutes.</span>
             </h1>
             <p className="hero-sub">
-              Compare buses, pick your exact seat and pay with M-Pesa. Your e-ticket lands on your phone instantly — no queues, no paper.
+              Compare buses, choose your seat and pay with M-Pesa. Your e-ticket arrives on your phone, ready for boarding.
             </p>
             <ul className="hero-points">
               <li><FiCheckCircle size={16} /> No hidden booking fees</li>
@@ -80,15 +83,12 @@ const Home = () => {
             <SearchForm onSubmit={goSearch} onError={toast.error} />
           </div>
         </div>
-        <p className="hero-credit">
-          Photo: <a href="https://commons.wikimedia.org/wiki/File:Highway_kenya.jpg" target="_blank" rel="noopener noreferrer">Mikenjau</a>{' / '}
-          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
-        </p>
+        <a href="#popular-routes" className="hero-scroll">Popular routes <FiChevronDown size={18} /></a>
       </section>
 
       {/* POPULAR ROUTES */}
       {routes.length > 0 && (
-        <section className="section routes-section">
+        <section className="section routes-section" id="popular-routes">
           <div className="container-x">
             <div className="routes-head">
               <div className="section-head">
@@ -105,9 +105,9 @@ const Home = () => {
                   to={`/search/${encodeURIComponent(a)}/${encodeURIComponent(b)}/${new Date().setHours(0, 0, 0, 0)}`}
                 >
                   <div className="route-ends">
-                    <span><FiNavigation size={13} /> {a}</span>
+                    <span><FiNavigation size={13} /> {shortTown(a)}</span>
                     <span className="route-line" aria-hidden="true" />
-                    <span><FiMapPin size={13} /> {b}</span>
+                    <span><FiMapPin size={13} /> {shortTown(b)}</span>
                   </div>
                   <span className="route-go" aria-hidden="true"><FiArrowRight size={16} /></span>
                 </Link>

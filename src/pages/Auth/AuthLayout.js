@@ -4,25 +4,16 @@ import { FiArrowLeft, FiEye, FiEyeOff } from 'react-icons/fi';
 import { Logo } from '../../components/ui';
 import './auth.css';
 
-// Full-screen backgrounds; each photographer is credited at the foot of the page.
-const PHOTOS = {
-  road: {
-    name: 'mara-road', by: 'Antony Trivet', href: 'https://commons.wikimedia.org/wiki/File:IMAGES-4451_39.jpg',
-    licence: 'CC BY-SA 4.0', licenceHref: 'https://creativecommons.org/licenses/by-sa/4.0/',
-  },
-  coach: {
-    name: 'coach', by: 'Speedy Sandy', href: 'https://unsplash.com/@fiftymm?utm_source=movelink&utm_medium=referral',
-    licence: 'Unsplash', licenceHref: 'https://unsplash.com/?utm_source=movelink&utm_medium=referral',
-  },
-};
+// Full-screen backgrounds. Photographers are credited on /photo-credits.
+const PHOTOS = { road: 'mara-road', coach: 'coach' };
 
 export const AuthLayout = ({ title, subtitle, photo = 'road', children, footer }) => {
   const bg = PHOTOS[photo];
   return (
     <div className="auth">
       <picture className="auth-bg">
-        <source media="(max-width: 700px)" srcSet={`/images/auth/${bg.name}-sm.webp`} />
-        <img src={`/images/auth/${bg.name}.webp`} alt="" />
+        <source media="(max-width: 700px)" srcSet={`/images/auth/${bg}-sm.webp`} />
+        <img src={`/images/auth/${bg}.webp`} alt="" />
       </picture>
 
       <div className="auth-top">
@@ -37,13 +28,7 @@ export const AuthLayout = ({ title, subtitle, photo = 'road', children, footer }
         {footer && <div className="auth-footer">{footer}</div>}
       </section>
 
-      <p className="auth-credit">
-        <span>© {new Date().getFullYear()} MoveLink</span>
-        <span>
-          Photo: <a href={bg.href} target="_blank" rel="noopener noreferrer">{bg.by}</a>{' / '}
-          <a href={bg.licenceHref} target="_blank" rel="noopener noreferrer">{bg.licence}</a>
-        </span>
-      </p>
+      <p className="auth-copy">© {new Date().getFullYear()} MoveLink</p>
     </div>
   );
 };

@@ -64,6 +64,7 @@ const Footer = () => {
             <Link to="/terms">Terms</Link>
             <Link to="/privacy">Privacy</Link>
             <Link to="/refund-policy">Refunds</Link>
+            <Link to="/photo-credits">Photo credits</Link>
           </nav>
         </div>
       </div>

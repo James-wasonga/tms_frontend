@@ -69,6 +69,7 @@ const Shell = () => {
           <Route path="/terms" element={<Legal page="terms" />} />
           <Route path="/privacy" element={<Legal page="privacy" />} />
           <Route path="/refund-policy" element={<Legal page="refunds" />} />
+          <Route path="/photo-credits" element={<Legal page="credits" />} />
 
           {/* Search & booking flow */}
           <Route path="/tickets" element={<Search />} />
