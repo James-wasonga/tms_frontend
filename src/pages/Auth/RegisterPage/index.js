@@ -61,11 +61,6 @@ const RegisterPage = () => {
     <AuthLayout
       title="Create your account"
       subtitle="It’s free and takes less than a minute."
-      aside={{
-        title: 'Travel smarter across Kenya.',
-        text: 'Create an account to book seats in seconds and keep every ticket on your phone.',
-        points: ['Free to join — no card needed', 'Book in under two minutes', 'Your data stays private'],
-      }}
       footer={<>Already have an account? <Link to="/login" state={location.state}>Sign in</Link></>}
     >
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}

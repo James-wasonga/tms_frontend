@@ -1,49 +1,49 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FiArrowLeft, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
+import { FiArrowLeft, FiEye, FiEyeOff } from 'react-icons/fi';
 import { Logo } from '../../components/ui';
 import './auth.css';
 
-// Panel photos (Unsplash licence); the photographer is credited on the panel.
+// Full-screen backgrounds; each photographer is credited at the foot of the page.
 const PHOTOS = {
-  traveller: { src: '/images/auth/traveller.webp', by: 'Kyle Kioko', handle: 'kylekioko' },
-  coach: { src: '/images/auth/coach.webp', by: 'Speedy Sandy', handle: 'fiftymm' },
+  road: {
+    name: 'mara-road', by: 'Antony Trivet', href: 'https://commons.wikimedia.org/wiki/File:IMAGES-4451_39.jpg',
+    licence: 'CC BY-SA 4.0', licenceHref: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  },
+  coach: {
+    name: 'coach', by: 'Speedy Sandy', href: 'https://unsplash.com/@fiftymm?utm_source=movelink&utm_medium=referral',
+    licence: 'Unsplash', licenceHref: 'https://unsplash.com/?utm_source=movelink&utm_medium=referral',
+  },
 };
 
-export const AuthLayout = ({ title, subtitle, aside, children, footer }) => {
-  const photo = PHOTOS[aside?.photo] || PHOTOS.traveller;
+export const AuthLayout = ({ title, subtitle, photo = 'road', children, footer }) => {
+  const bg = PHOTOS[photo];
   return (
     <div className="auth">
-      <aside className="auth-aside">
-        <div className="auth-aside-photo" aria-hidden="true"><img src={photo.src} alt="" /></div>
-        <Logo light />
-        <div className="auth-aside-body">
-          <h2>{aside?.title}</h2>
-          <p>{aside?.text}</p>
-          {aside?.points && (
-            <ul>
-              {aside.points.map((p) => <li key={p}><span><FiCheck size={13} strokeWidth={3} /></span>{p}</li>)}
-            </ul>
-          )}
-        </div>
-        <p className="auth-aside-foot">
-          <span>© {new Date().getFullYear()} MoveLink</span>
-          <span>Photo: <a href={`https://unsplash.com/@${photo.handle}?utm_source=movelink&utm_medium=referral`} target="_blank" rel="noopener noreferrer">{photo.by}</a> / Unsplash</span>
-        </p>
-      </aside>
+      <picture className="auth-bg">
+        <source media="(max-width: 700px)" srcSet={`/images/auth/${bg.name}-sm.webp`} />
+        <img src={`/images/auth/${bg.name}.webp`} alt="" />
+      </picture>
 
-      <section className="auth-main">
-        <div className="auth-top">
-          <span className="auth-mobile-logo"><Logo /></span>
-          <Link to="/" className="btn btn-ghost btn-sm"><FiArrowLeft size={15} /> Back to site</Link>
-        </div>
-        <div className="auth-form-wrap">
-          <h1>{title}</h1>
-          {subtitle && <p className="auth-sub">{subtitle}</p>}
-          {children}
-          {footer && <div className="auth-footer">{footer}</div>}
-        </div>
+      <div className="auth-top">
+        <Logo light />
+        <Link to="/" className="btn btn-light btn-sm"><FiArrowLeft size={15} /> Back to site</Link>
+      </div>
+
+      <section className="auth-card">
+        {title && <h1>{title}</h1>}
+        {subtitle && <p className="auth-sub">{subtitle}</p>}
+        {children}
+        {footer && <div className="auth-footer">{footer}</div>}
       </section>
+
+      <p className="auth-credit">
+        <span>© {new Date().getFullYear()} MoveLink</span>
+        <span>
+          Photo: <a href={bg.href} target="_blank" rel="noopener noreferrer">{bg.by}</a>{' / '}
+          <a href={bg.licenceHref} target="_blank" rel="noopener noreferrer">{bg.licence}</a>
+        </span>
+      </p>
     </div>
   );
 };

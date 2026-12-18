@@ -7,12 +7,6 @@ import { request } from '../../../utils/api';
 import usePageTitle from '../../../hooks/usePageTitle';
 import { AuthLayout, Field } from '../AuthLayout';
 
-const aside = {
-  title: 'Locked out? It happens.',
-  text: 'Enter the email you signed up with and we’ll send you a secure link to choose a new password.',
-  points: ['Secure, single-use reset link', 'Your bookings stay safe', 'Back on the road in minutes'],
-};
-
 const ForgotPassword = () => {
   usePageTitle('Reset password');
   const [email, setEmail] = useState('');
@@ -35,7 +29,7 @@ const ForgotPassword = () => {
 
   if (sent) {
     return (
-      <AuthLayout aside={aside}>
+      <AuthLayout>
         <div className="auth-done">
           <div className="done-icon"><FiSend size={26} /></div>
           <h1>Check your inbox</h1>
@@ -51,7 +45,6 @@ const ForgotPassword = () => {
     <AuthLayout
       title="Forgot your password?"
       subtitle="We’ll email you a link to reset it."
-      aside={aside}
       footer={<>Remembered it? <Link to="/login">Sign in</Link></>}
     >
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}

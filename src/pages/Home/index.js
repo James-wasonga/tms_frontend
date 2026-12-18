@@ -50,9 +50,10 @@ const Home = () => {
       {/* HERO */}
       <section className="home-hero">
         <div className="hero-bg" aria-hidden="true">
-          <div className="hero-orb orb-1" />
-          <div className="hero-orb orb-2" />
-          <div className="hero-grid" />
+          <picture>
+            <source media="(max-width: 700px)" srcSet="/images/hero/highway-sm.webp" />
+            <img src="/images/hero/highway.webp" alt="" />
+          </picture>
         </div>
         <div className="container-x hero-inner">
           <div className="hero-copy">
@@ -79,6 +80,10 @@ const Home = () => {
             <SearchForm onSubmit={goSearch} onError={toast.error} />
           </div>
         </div>
+        <p className="hero-credit">
+          Photo: <a href="https://commons.wikimedia.org/wiki/File:Highway_kenya.jpg" target="_blank" rel="noopener noreferrer">Mikenjau</a>{' / '}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+        </p>
       </section>
 
       {/* POPULAR ROUTES */}
