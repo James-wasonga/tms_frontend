@@ -89,6 +89,20 @@ const DOCS = {
       </>
     ),
   },
+  credits: {
+    path: '/photo-credits',
+    label: 'Photo Credits',
+    body: (
+      <>
+        <p>Thank you to the photographers whose work appears on {SITE.name}. Photos are resized, cropped and shaded to fit the page.</p>
+        <ul>
+          <li><strong>Home page:</strong> <a href="https://commons.wikimedia.org/wiki/File:Highway_kenya.jpg" target="_blank" rel="noopener noreferrer">“Highway kenya”</a> by Mikenjau, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+          <li><strong>Sign-in and account pages:</strong> <a href="https://commons.wikimedia.org/wiki/File:IMAGES-4451_39.jpg" target="_blank" rel="noopener noreferrer">“IMAGES-4451 39”</a> by Antony Trivet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></li>
+          <li><strong>Operator sign-in pages:</strong> photo by <a href="https://unsplash.com/@fiftymm?utm_source=movelink&utm_medium=referral" target="_blank" rel="noopener noreferrer">Speedy Sandy</a> on Unsplash</li>
+        </ul>
+      </>
+    ),
+  },
 };
 
 const Legal = ({ page = 'terms' }) => {

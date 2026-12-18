@@ -40,15 +40,10 @@ const OwnerLogin = () => {
     <AuthLayout
       title="Operator sign in"
       subtitle="Manage your fleet, routes and departures."
-      aside={{
-        photo: 'coach',
-        title: 'Fill more seats, with less effort.',
-        text: 'List departures in minutes and let passengers book and pay online.',
-        points: ['Publish buses and schedules', 'Live seat inventory', 'Payments via M-Pesa'],
-      }}
+      photo="coach"
       footer={<>New operator? <Link to="/owner-register">Apply for an account</Link><br />Travelling? <Link to="/login">Passenger sign in</Link></>}
     >
-      <span className="badge badge-dark auth-badge"><FiShield size={12} /> Operators & admins only</span>
+      <span className="badge auth-badge"><FiShield size={12} /> Operators & admins only</span>
       {location.state?.notice && <div className="alert alert-info"><FiInfo size={16} /> {location.state.notice}</div>}
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}
       <form onSubmit={submit} noValidate>
@@ -56,7 +51,7 @@ const OwnerLogin = () => {
           onChange={(e) => setForm({ ...form, email: e.target.value })} autoFocus />
         <PasswordField id="op-password" label="Password" icon={<FiLock size={16} />} autoComplete="current-password" value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        <button type="submit" className="btn btn-dark btn-lg btn-block" disabled={loading} style={{ marginTop: 8 }}>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading} style={{ marginTop: 8 }}>
           {loading ? <><Spinner /> Signing in…</> : 'Sign in to console'}
         </button>
       </form>

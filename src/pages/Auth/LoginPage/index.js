@@ -46,11 +46,6 @@ const LoginPage = () => {
     <AuthLayout
       title="Welcome back"
       subtitle="Sign in to book seats and manage your trips."
-      aside={{
-        title: 'Your seat is waiting.',
-        text: 'Pick up right where you left off — your bookings and e-tickets are all in one place.',
-        points: ['Instant e-tickets with QR codes', 'Pay safely with M-Pesa', 'All your trips in one place'],
-      }}
       footer={<>New to MoveLink? <Link to="/register" state={location.state}>Create an account</Link></>}
     >
       {notice && <div className="alert alert-info"><FiInfo size={16} /> {notice}</div>}

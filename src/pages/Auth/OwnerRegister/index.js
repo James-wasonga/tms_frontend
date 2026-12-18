@@ -59,12 +59,7 @@ const OwnerRegister = () => {
     <AuthLayout
       title="Become an operator"
       subtitle="Sell seats on your buses through MoveLink."
-      aside={{
-        photo: 'coach',
-        title: 'Reach passengers across Kenya.',
-        text: 'Apply in a minute. Our team checks every operator before their buses go live, so passengers can book with confidence.',
-        points: ['Publish departures and fares', 'Live seat map and passenger lists', 'M-Pesa payments and counter sales'],
-      }}
+      photo="coach"
       footer={<>Already an operator? <Link to="/owner-login">Sign in</Link></>}
     >
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}
@@ -79,7 +74,7 @@ const OwnerRegister = () => {
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
           <span>I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and <Link to="/privacy" target="_blank">Privacy Policy</Link>.</span>
         </label>
-        <button type="submit" className="btn btn-dark btn-lg btn-block" disabled={loading}>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
           {loading ? <><Spinner /> Sending application…</> : 'Apply for an operator account'}
         </button>
       </form>

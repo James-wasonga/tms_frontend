@@ -35,7 +35,6 @@ const ResetPassword = () => {
     <AuthLayout
       title="Choose a new password"
       subtitle="Make it something you haven’t used before."
-      aside={{ title: 'Almost there.', text: 'Set a new password and you’ll be back to booking in no time.' }}
       footer={<><Link to="/forgot-password">Request a new link</Link></>}
     >
       {error && <div className="alert alert-error" role="alert"><FiAlertCircle size={16} /> {error}</div>}

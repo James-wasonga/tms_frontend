@@ -5,22 +5,28 @@
 .home-hero {
   position: relative; overflow: hidden;
   background: var(--ink-950);
-  padding: calc(var(--header-h) + 72px) 0 120px;
+  padding: calc(var(--header-h) + 40px) 0 88px;
+  /* One full screen, so the routes start on the next scroll. */
+  min-height: 100vh; min-height: 100svh; display: flex; align-items: center;
   color: #fff;
 }
 .hero-bg { position: absolute; inset: 0; pointer-events: none; }
-.hero-orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.55; }
-.orb-1 { width: 520px; height: 520px; right: -120px; top: -160px; background: radial-gradient(circle, #10b981 0%, transparent 70%); }
-.orb-2 { width: 460px; height: 460px; left: -160px; bottom: -220px; background: radial-gradient(circle, #0ea5e9 0%, transparent 70%); opacity: 0.25; }
-.hero-grid {
-  position: absolute; inset: 0;
-  background-image: linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 70% 60% at 40% 40%, #000 20%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 40% 40%, #000 20%, transparent 75%);
+.hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; display: block; }
+/* Darker behind the headline, open over the road. */
+.hero-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(7,13,26,0.82) 0%, rgba(7,13,26,0.58) 48%, rgba(7,13,26,0.3) 100%),
+    linear-gradient(180deg, rgba(7,13,26,0.55) 0%, transparent 32%, transparent 70%, rgba(7,13,26,0.6) 100%);
 }
+.hero-scroll {
+  position: absolute; z-index: 1; left: 50%; bottom: 24px; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--r-full);
+  font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.85);
+}
+.hero-scroll:hover { color: #fff; background: rgba(255,255,255,0.1); }
 .hero-inner {
-  position: relative; z-index: 1;
+  position: relative; z-index: 1; width: 100%;
   display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 64px; align-items: center;
 }
 .hero-pill {
@@ -32,14 +38,14 @@
 }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-400); box-shadow: 0 0 0 4px rgba(52,211,153,0.2); animation: pulseDot 1.8s ease-in-out infinite; }
 .hero-copy h1 {
-  color: #fff; font-size: clamp(40px, 5.6vw, 68px); font-weight: 800; line-height: 1.02; letter-spacing: -0.045em;
+  color: #fff; font-size: clamp(40px, 4.4vw, 62px); font-weight: 800; line-height: 1.02; letter-spacing: -0.045em;
   margin-bottom: 22px; animation: fadeUp 0.7s var(--ease) 0.05s both;
 }
 .grad {
   background: linear-gradient(100deg, #6ee7b7 0%, #34d399 40%, #a7f3d0 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.hero-sub { font-size: 18px; line-height: 1.65; color: rgba(255,255,255,0.68); max-width: 520px; margin-bottom: 28px; animation: fadeUp 0.7s var(--ease) 0.1s both; }
+.hero-sub { font-size: 18px; line-height: 1.65; color: rgba(255,255,255,0.86); max-width: 520px; margin-bottom: 28px; animation: fadeUp 0.7s var(--ease) 0.1s both; }
 .hero-points { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; animation: fadeUp 0.7s var(--ease) 0.15s both; }
 .hero-points li { display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; color: rgba(255,255,255,0.82); }
 .hero-points svg { color: var(--brand-400); }
@@ -54,7 +60,7 @@
 .hero-card-head p { margin: 0; font-size: 14px; color: var(--ink-500); }
 
 /* ROUTES */
-.routes-section { padding-top: 80px; }
+.routes-section { padding-top: 80px; scroll-margin-top: calc(var(--header-h) - 24px); }
 .routes-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 32px; }
 .routes-head .section-head { margin-bottom: 0; }
 .routes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -142,6 +148,8 @@
 }
 @media (max-width: 768px) {
   .home-hero { padding: calc(var(--header-h) + 36px) 0 72px; }
+  .hero-bg::after { background: linear-gradient(180deg, rgba(7,13,26,0.75) 0%, rgba(7,13,26,0.55) 60%, rgba(7,13,26,0.75) 100%); }
+  .hero-scroll { display: none; }
   .steps { grid-template-columns: 1fr; }
   .features-grid { grid-template-columns: 1fr; }
   .mock-ticket { transform: none; }
@@ -149,6 +157,7 @@
 @media (max-width: 560px) {
   .routes-grid { grid-template-columns: 1fr; }
   .hero-card { padding: 20px; border-radius: var(--r-lg); }
-  .hero-copy h1 { font-size: 40px; }
+  .hero-copy h1 { font-size: clamp(30px, 9.6vw, 40px); }
+  .hero-copy .grad { display: block; }
   .hero-sub { font-size: 16px; }
 }
