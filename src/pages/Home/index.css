@@ -24,7 +24,7 @@
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: var(--r-full);
   font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.85);
 }
-.hero-scroll:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.hero-scroll:hover { color: #fff; background: #34d399; }
 .hero-inner {
   position: relative; z-index: 1; width: 100%;
   display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 64px; align-items: center;
