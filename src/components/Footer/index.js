@@ -46,6 +46,7 @@ const Footer = () => {
             <h4>Company</h4>
             <Link to="/about">About us</Link>
             <Link to="/contact">Contact</Link>
+            <Link to="/owner-register">Sell tickets on MoveLink</Link>
             <Link to="/owner-login">Operator login</Link>
           </div>
 

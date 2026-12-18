@@ -14,14 +14,14 @@ import Contact from './pages/Contact';
 import SelectSeat from './pages/SelectSeat';
 import Legal from './pages/Legal';
 import * as PayMent from './pages/Payment';
-import * as BusesPage from './pages/Buses';
+import * as Admin from './pages/Admin';
 import * as Profile from './pages/Profile';
 import * as Auth from './pages/Auth';
 import NotFound from './pages/NotFound';
 import TicketConfirmation from './pages/Ticket';
 
 // Full-screen pages that render without the site header, footer and bottom nav.
-const CHROMELESS = ['/login', '/register', '/forgot-password', '/reset-password', '/owner-login'];
+const CHROMELESS = ['/login', '/register', '/forgot-password', '/reset-password', '/owner-login', '/owner-register', '/admin'];
 const OPERATOR_ROLES = ['owner', 'admin', 'superadmin'];
 
 const AutoLogoutWatcher = () => {
@@ -43,6 +43,9 @@ const RequireAuth = ({ children, operator = false }) => {
   }
   if (operator && !OPERATOR_ROLES.includes(userData?.data?.user?.role)) {
     return <Navigate to="/owner-login" replace state={{ from: location, notice: 'An operator account is required for that page.' }} />;
+  }
+  if (operator === 'super' && userData?.data?.user?.role !== 'superadmin') {
+    return <Navigate to="/admin" replace />;
   }
   return children;
 };
@@ -81,9 +84,23 @@ const Shell = () => {
           <Route path="/forgot-password" element={<Auth.ForgotPassword />} />
           <Route path="/reset-password/:token" element={<Auth.ResetPassword />} />
           <Route path="/owner-login" element={<Auth.OwnerLogin />} />
+          <Route path="/owner-register" element={<Auth.OwnerRegister />} />
 
-          {/* Operator */}
-          <Route path="/create-bus" element={<RequireAuth operator><BusesPage.CreateBus /></RequireAuth>} />
+          {/* Operator & admin console */}
+          <Route path="/admin" element={<RequireAuth operator><Admin.AdminLayout /></RequireAuth>}>
+            <Route index element={<Admin.Overview />} />
+            <Route path="bookings" element={<Admin.Bookings />} />
+            <Route path="buses" element={<Admin.Buses />} />
+            <Route path="buses/new" element={<Admin.BusForm />} />
+            <Route path="buses/:slug" element={<Admin.Manifest />} />
+            <Route path="buses/:slug/edit" element={<Admin.BusForm />} />
+            <Route path="check-in" element={<Admin.CheckIn />} />
+            <Route path="payments" element={<RequireAuth operator="super"><Admin.Payments /></RequireAuth>} />
+            <Route path="operators" element={<RequireAuth operator="super"><Admin.Operators /></RequireAuth>} />
+            <Route path="customers" element={<RequireAuth operator="super"><Admin.Customers /></RequireAuth>} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Route>
+          <Route path="/create-bus" element={<Navigate to="/admin/buses/new" replace />} />
 
           {/* Account */}
           <Route path="/profile" element={<RequireAuth><Profile.Profile /></RequireAuth>} />

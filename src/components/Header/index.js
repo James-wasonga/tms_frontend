@@ -97,7 +97,7 @@ const Header = () => {
                       <span>{user.email}</span>
                     </div>
                     {isOperator ? (
-                      <Link role="menuitem" to="/create-bus" className="dropdown-item"><FiGrid size={16} /> Operator console</Link>
+                      <Link role="menuitem" to="/admin" className="dropdown-item"><FiGrid size={16} /> Operator console</Link>
                     ) : (
                       <Link role="menuitem" to="/profile" className="dropdown-item"><FiUser size={16} /> My trips & profile</Link>
                     )}
@@ -155,7 +155,7 @@ const Header = () => {
           <Link to="/tickets" className="btn btn-primary btn-block">Book a ticket</Link>
           {userData.loggedIn ? (
             <>
-              <Link to={isOperator ? '/create-bus' : '/profile'} className="btn btn-outline btn-block">
+              <Link to={isOperator ? '/admin' : '/profile'} className="btn btn-outline btn-block">
                 {isOperator ? 'Operator console' : 'My trips & profile'}
               </Link>
               <button className="btn btn-danger-ghost btn-block" onClick={logout}><FiLogOut size={16} /> Sign out</button>

@@ -38,6 +38,22 @@ export const DataURLS = {
   editBooking: `${BASEURL}/api/bookings/`,
   deleteBooking: `${BASEURL}/api/bookings/`,
 
+  // Admin & operator console
+  adminStats: `${BASEURL}/api/admin/stats`,
+  adminPayments: `${BASEURL}/api/admin/payments`,
+  myBuses: `${BASEURL}/api/bus/mine`,
+  allBookings: `${BASEURL}/api/bookings/all`,
+  ownerBookings: `${BASEURL}/api/bookings/owner`,
+  busManifest: (slug) => `${BASEURL}/api/bookings/bus/${encodeURIComponent(slug)}`,
+  counterSale: (slug) => `${BASEURL}/api/bookings/sold/${encodeURIComponent(slug)}`,
+  bookingLookup: (code) => `${BASEURL}/api/bookings/lookup/${encodeURIComponent(code)}`,
+  booking: (id) => `${BASEURL}/api/bookings/${id}`,
+  cancelBooking: (id) => `${BASEURL}/api/bookings/${id}/cancel`,
+  bus: (slug) => `${BASEURL}/api/bus/${encodeURIComponent(slug)}`,
+  owners: `${BASEURL}/api/owners`,
+  ownerStatus: (id) => `${BASEURL}/api/owners/${id}/status`,
+  users: `${BASEURL}/api/users`,
+
   // Payments
   mpesaSTK: `${BASEURL}/api/payments/mpesa-stk`,
   mpesaStatus: `${BASEURL}/api/payments/mpesa-status`,

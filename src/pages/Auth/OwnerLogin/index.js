@@ -29,10 +29,10 @@ const OwnerLogin = () => {
     setLoading(false);
     if (!res.ok || !res.data?.token) return setError(res.status === 401 ? 'That email and password combination is incorrect.' : res.error || 'Sign in failed.');
     const o = res.data.owner || res.data.user || {};
-    const auth = { loggedIn: true, data: { token: res.data.token, user: { _id: o._id, name: o.name, email: o.email, role: o.role || 'owner' } } };
+    const auth = { loggedIn: true, data: { token: res.data.token, user: { _id: o._id, name: o.name, email: o.email, phone: o.phone, role: o.role || 'owner', isVerified: Boolean(o.isVerified) } } };
     storage.setUser(auth);
     setUserData(auth);
-    navigate(redirectTarget(location, '/create-bus'), { replace: true });
+    navigate(redirectTarget(location, '/admin'), { replace: true });
     return undefined;
   };
 
@@ -41,11 +41,12 @@ const OwnerLogin = () => {
       title="Operator sign in"
       subtitle="Manage your fleet, routes and departures."
       aside={{
+        photo: 'coach',
         title: 'Fill more seats, with less effort.',
         text: 'List departures in minutes and let passengers book and pay online.',
         points: ['Publish buses and schedules', 'Live seat inventory', 'Payments via M-Pesa'],
       }}
-      footer={<>Travelling instead? <Link to="/login">Passenger sign in</Link></>}
+      footer={<>New operator? <Link to="/owner-register">Apply for an account</Link><br />Travelling? <Link to="/login">Passenger sign in</Link></>}
     >
       <span className="badge badge-dark auth-badge"><FiShield size={12} /> Operators & admins only</span>
       {location.state?.notice && <div className="alert alert-info"><FiInfo size={16} /> {location.state.notice}</div>}
